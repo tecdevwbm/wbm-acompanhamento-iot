@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-06T21:44:13.470Z",
+  "updated_at": "2026-12-07T03:14:18.781Z",
   "devices": {
     "ALIMENTADOR_1": {
       "device_id": "ALIMENTADOR_1",
@@ -560,7 +560,7 @@
       "broker": "AWS",
       "topic": "devices/aqualabo/test/8813bf014338/status",
       "status": "online",
-      "last_seen": "2026-12-06T21:44:13.470Z",
+      "last_seen": "2026-12-07T03:14:18.781Z",
       "priorityOrder": 30,
       "isPriority": false,
       "formMapping": {
@@ -2810,7 +2810,7 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/status",
       "status": "online",
-      "last_seen": "2026-12-06T21:44:13.470Z",
+      "last_seen": "2026-12-07T03:14:18.781Z",
       "latest": {}
     }
   },
