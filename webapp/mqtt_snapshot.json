@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-12T04:13:18.668Z",
+  "updated_at": "2026-12-12T14:32:48.277Z",
   "devices": {
     "ALIMENTADOR_1": {
       "device_id": "ALIMENTADOR_1",
@@ -560,7 +560,7 @@
       "broker": "AWS",
       "topic": "devices/aqualabo/test/8813bf014338/status",
       "status": "online",
-      "last_seen": "2026-12-12T04:13:18.667Z",
+      "last_seen": "2026-12-12T14:32:48.277Z",
       "priorityOrder": 30,
       "isPriority": false,
       "formMapping": {
@@ -2810,7 +2810,7 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/status",
       "status": "online",
-      "last_seen": "2026-12-12T04:13:18.668Z",
+      "last_seen": "2026-12-12T14:32:48.277Z",
       "latest": {}
     },
     "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry": {
@@ -2819,21 +2819,21 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry",
       "status": "online",
-      "last_seen": "2026-12-07T14:58:25.448Z",
+      "last_seen": "2026-12-12T14:32:48.277Z",
       "latest": {}
     }
   },
   "recent_log": [
     {
-      "ts": "2026-12-07T14:58:25.448Z",
+      "ts": "2026-12-12T14:32:48.277Z",
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry",
       "payload": {
-        "ts": 1796655504,
+        "ts": 1797085968,
         "fw": "0.1.0",
-        "nm": 106.08,
-        "p_pos": 138.59,
-        "p_neg": -26.59,
+        "nm": -102.03,
+        "p_pos": 184.57,
+        "p_neg": -174.22,
         "ok": true,
         "ovl": false
       },
