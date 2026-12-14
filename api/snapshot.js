@@ -1,8 +1,9 @@
 const net = require("net");
+const tls = require("tls");
 
 const BROKERS = [
-  { name: "AWS", host: "52.67.133.240", port: 1883, user: "wbm_technology", pass: "Wbm.technology01" },
-  { name: "ORACLE", host: "163.176.56.133", port: 1883, user: "wbm_technology", pass: "Wbm.technology01" }
+  { name: "WBM_TLS", host: "mqtt.wbmtechnology.com.br", port: 8883, tls: true, user: "tecnicos", pass: "Wbm.technology01" },
+  { name: "ORACLE", host: "163.176.56.133", port: 1883, tls: false, user: "wbm_technology", pass: "Wbm.technology01" }
 ];
 
 function encodeVarint(x) {
@@ -36,29 +37,71 @@ function encodeStr(str) {
   return Buffer.concat([len, b]);
 }
 
-function fetchBrokerRetainedAndLive(bcfg, waitMs = 1400) {
+function normalizeDeviceId(topic, data) {
+  const parts = topic.split("/");
+  const rawId = parts.length >= 2 && parts[0] === "devices" ? parts[1] : (data.id || data.deviceId || topic);
+  const combined = `${topic} ${rawId} ${data.id || ""} ${data.deviceId || ""}`.toLowerCase();
+
+  if (combined.includes("alimentador") || combined.includes("controlfeed")) {
+    if (
+      combined.includes("alimentador_1") ||
+      combined.includes("controlfeed_1") ||
+      combined.includes("controlfeed/1") ||
+      combined.includes("controlfeed1") ||
+      combined.includes("2112") ||
+      Number(data.ed) === 1
+    ) {
+      return "ALIMENTADOR_1";
+    }
+    if (
+      combined.includes("alimentador_2") ||
+      combined.includes("controlfeed_2") ||
+      combined.includes("controlfeed/2") ||
+      combined.includes("controlfeed2") ||
+      combined.includes("2111") ||
+      Number(data.ed) === 2
+    ) {
+      return "ALIMENTADOR_2";
+    }
+  }
+  return rawId;
+}
+
+function fetchBrokerRetainedAndLive(bcfg, waitMs = 2500) {
   return new Promise((resolve) => {
     const messages = [];
-    const client = new net.Socket();
     let buf = Buffer.alloc(0);
     let finished = false;
+    let client = null;
 
     const done = () => {
       if (finished) return;
       finished = true;
-      try { client.destroy(); } catch (_) {}
+      try { if (client) client.destroy(); } catch (_) {}
       resolve(messages);
     };
 
     const timer = setTimeout(done, waitMs);
 
-    client.connect(bcfg.port, bcfg.host, () => {
+    const sendConnect = () => {
       const cid = `wbm_vercel_${bcfg.name}_${Math.floor(Math.random() * 99999)}`;
       const vh = Buffer.concat([encodeStr("MQTT"), Buffer.from([4, 0xc2, 0, 30])]);
       const pay = Buffer.concat([encodeStr(cid), encodeStr(bcfg.user), encodeStr(bcfg.pass)]);
       const connPkt = Buffer.concat([Buffer.from([0x10]), encodeVarint(vh.length + pay.length), vh, pay]);
       client.write(connPkt);
-    });
+    };
+
+    if (bcfg.tls) {
+      client = tls.connect({
+        host: bcfg.host,
+        port: bcfg.port,
+        servername: bcfg.host,
+        rejectUnauthorized: false
+      }, sendConnect);
+    } else {
+      client = new net.Socket();
+      client.connect(bcfg.port, bcfg.host, sendConnect);
+    }
 
     let subscribed = false;
     client.on("data", (chunk) => {
@@ -72,10 +115,16 @@ function fetchBrokerRetainedAndLive(bcfg, waitMs = 1400) {
         idx = dec.offset + dec.val;
 
         if (pktType === 0x20 && !subscribed) {
-          subscribed = true;
-          const subPay = Buffer.concat([Buffer.from([0x00, 0x01]), encodeStr("#"), Buffer.from([0x00])]);
-          const subPkt = Buffer.concat([Buffer.from([0x82]), encodeVarint(subPay.length), subPay]);
-          client.write(subPkt);
+          if (body.length >= 2 && body[1] === 0) {
+            subscribed = true;
+            const subPay = Buffer.concat([Buffer.from([0x00, 0x01]), encodeStr("#"), Buffer.from([0x00])]);
+            const subPkt = Buffer.concat([Buffer.from([0x82]), encodeVarint(subPay.length), subPay]);
+            client.write(subPkt);
+          } else {
+            clearTimeout(timer);
+            done();
+            return;
+          }
         } else if ((pktType & 0xf0) === 0x30) {
           const qos = (pktType >> 1) & 0x03;
           const retain = pktType & 0x01;
@@ -110,19 +159,20 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const [awsMsgs, oracleMsgs] = await Promise.all([
-      fetchBrokerRetainedAndLive(BROKERS[0], 1400),
-      fetchBrokerRetainedAndLive(BROKERS[1], 1400)
+    const waitMs = Number(req?.waitMs) || 2500;
+    const [wbmMsgs, oracleMsgs] = await Promise.all([
+      fetchBrokerRetainedAndLive(BROKERS[0], waitMs),
+      fetchBrokerRetainedAndLive(BROKERS[1], waitMs)
     ]);
 
-    const allMsgs = [...awsMsgs, ...oracleMsgs];
+    const allMsgs = [...wbmMsgs, ...oracleMsgs];
     let snapshotData = {
       updated_at: new Date().toISOString(),
       devices: {},
       recent_log: []
     };
 
-    // 1. Aplica primeiro o snapshot retido na AWS (se existir)
+    // 1. Aplica primeiro o snapshot retido (se existir)
     for (const m of allMsgs) {
       if (m.topic === "wbm/acompanhamento/snapshot") {
         try {
@@ -137,7 +187,7 @@ module.exports = async (req, res) => {
       }
     }
 
-    // 2. Aplica todos os pacotes diretos recebidos de AWS e ORACLE
+    // 2. Aplica todos os pacotes diretos recebidos de WBM_TLS e ORACLE
     for (const m of allMsgs) {
       if (m.topic.startsWith("wbm/acompanhamento/")) continue;
       let data = null;
@@ -148,10 +198,11 @@ module.exports = async (req, res) => {
       }
 
       const parts = m.topic.split("/");
-      const devId = parts.length >= 2 && parts[0] === "devices" ? parts[1] : (data.id || data.deviceId || m.topic);
+      const devId = normalizeDeviceId(m.topic, data);
       const subtopic = parts[2] || "telemetry";
+      const topicLower = m.topic.toLowerCase();
 
-      if (!m.retain || !m.topic.endsWith("/status") || m.topic.includes("ALIMENTADOR")) {
+      if (!m.retain || !m.topic.endsWith("/status") || devId.startsWith("ALIMENTADOR_") || topicLower.includes("controlfeed")) {
         snapshotData.recent_log.unshift({
           ts: new Date().toISOString(),
           broker: m.broker,
@@ -162,7 +213,7 @@ module.exports = async (req, res) => {
       }
 
       if (!snapshotData.devices[devId]) {
-        if (subtopic === "status" && m.retain && !devId.startsWith("ALIMENTADOR_")) {
+        if (subtopic === "status" && m.retain && !devId.startsWith("ALIMENTADOR_") && !topicLower.includes("controlfeed")) {
           continue;
         }
         snapshotData.devices[devId] = {
@@ -180,6 +231,7 @@ module.exports = async (req, res) => {
       const isTelemetry =
         subtopic === "telemetry" ||
         devId.startsWith("ALIMENTADOR_") ||
+        topicLower.includes("controlfeed") ||
         ["vazao", "pressao", "temp_freezer", "d1", "po", "eg", "ep"].some((k) => k in data);
 
       if (isTelemetry) {

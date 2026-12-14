@@ -9,8 +9,8 @@
 const SUPABASE_URL = "https://nwdextnlntvixacrjifv.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53ZGV4dG5sbnR2aXhhY3JqaWZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA1MTQyNjQsImV4cCI6MjA4NjA5MDI2NH0.N3bGloWK1RWg6VXKgm2zXxfwOlKn8ubIIzIFSd24BNc";
 
-const MQTT_WS_URL = "ws://52.67.133.240:9001";
-const MQTT_USER = "wbm_technology";
+const MQTT_WS_URL = "wss://mqtt.wbmtechnology.com.br/mqtt";
+const MQTT_USER = "tecnicos";
 const MQTT_PASS = "Wbm.technology01";
 const LOCAL_BRIDGE_URL = "http://localhost:8080/api/snapshot";
 
@@ -107,14 +107,14 @@ const CF_ERRORS = {
   7: "Código 7: Sem Comunicação"
 };
 
-// Base inicial de equipamentos dos brokers MQTT do Postman (AWS 52.67.133.240 e ORACLE 163.176.56.133)
+// Base inicial de equipamentos dos brokers MQTT do Postman (WBM TLS mqtt.wbmtechnology.com.br:8883 e ORACLE 163.176.56.133)
 const DEFAULT_DEVICES = {
   "ALIMENTADOR_1": {
     device_id: "ALIMENTADOR_1",
     name: "CONTROLFEED 1 (AVANTGARDE) NS 2112",
     location: "AvantGarde",
     solution_code: "control_feed",
-    broker: "AWS (52.67.133.240:1883)",
+    broker: "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
     topic: "devices/ALIMENTADOR_1/status",
     status: "offline",
     last_seen: null,
@@ -140,7 +140,7 @@ const DEFAULT_DEVICES = {
     name: "CONTROLFEED 2 (AVANTGARDE) NS 2111",
     location: "AvantGarde",
     solution_code: "control_feed",
-    broker: "AWS (52.67.133.240:1883)",
+    broker: "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
     topic: "devices/ALIMENTADOR_2/status",
     status: "offline",
     last_seen: null,
@@ -355,7 +355,7 @@ const DEFAULT_DEVICES = {
     name: "Calha Parshall (Mestre_48E72998A478_CP_1)",
     location: "WBM",
     solution_code: "control_parshall_monitor",
-    broker: "AWS (52.67.133.240:1883)",
+    broker: "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
     topic: "devices/Mestre_48E72998A478_CP_1/telemetry",
     status: "offline",
     last_seen: null,
@@ -953,14 +953,39 @@ function handleIncomingMqttPacket(brokerLabel, topic, msgStr, isRetain) {
   }
 
   const parts = topic.split("/");
-  const devId = (parts.length >= 2 && parts[0] === "devices")
+  const rawId = (parts.length >= 2 && parts[0] === "devices")
     ? parts[1]
     : (data.id || data.deviceId || topic);
   const subtopic = parts[2] || "telemetry";
+  const combinedId = `${topic} ${rawId} ${data.id || ""} ${data.deviceId || ""}`.toLowerCase();
+
+  let devId = rawId;
+  if (combinedId.includes("alimentador") || combinedId.includes("controlfeed")) {
+    if (
+      combinedId.includes("alimentador_1") ||
+      combinedId.includes("controlfeed_1") ||
+      combinedId.includes("controlfeed/1") ||
+      combinedId.includes("controlfeed1") ||
+      combinedId.includes("2112") ||
+      Number(data.ed) === 1
+    ) {
+      devId = "ALIMENTADOR_1";
+    } else if (
+      combinedId.includes("alimentador_2") ||
+      combinedId.includes("controlfeed_2") ||
+      combinedId.includes("controlfeed/2") ||
+      combinedId.includes("controlfeed2") ||
+      combinedId.includes("2111") ||
+      Number(data.ed) === 2
+    ) {
+      devId = "ALIMENTADOR_2";
+    }
+  }
 
   const isTelemetry =
     subtopic === "telemetry" ||
     devId.startsWith("ALIMENTADOR_") ||
+    topic.toLowerCase().includes("controlfeed") ||
     ["vazao", "pressao", "temp_freezer", "d1", "po", "eg", "ep"].some(k => k in data);
 
   if (!state.devicesMap[devId]) {

@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -11,8 +12,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SNAPSHOT_FILE = os.path.join(BASE_DIR, "mqtt_snapshot.json")
 
 BROKERS = [
-    {"name": "AWS", "host": "52.67.133.240", "port": 1883, "user": "wbm_technology", "pass": "Wbm.technology01"},
-    {"name": "ORACLE", "host": "163.176.56.133", "port": 1883, "user": "wbm_technology", "pass": "Wbm.technology01"},
+    {"name": "WBM_TLS", "host": "mqtt.wbmtechnology.com.br", "port": 8883, "tls": True, "user": "tecnicos", "pass": "Wbm.technology01"},
+    {"name": "ORACLE", "host": "163.176.56.133", "port": 1883, "tls": False, "user": "wbm_technology", "pass": "Wbm.technology01"},
 ]
 
 # Cadastro base dos equipamentos monitorados nos brokers do Postman
@@ -22,7 +23,7 @@ INITIAL_DEVICES = {
         "name": "CONTROLFEED 1 (AVANTGARDE) NS 2112",
         "location": "AvantGarde",
         "solution_code": "control_feed",
-        "broker": "AWS (52.67.133.240)",
+        "broker": "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
         "topic": "devices/ALIMENTADOR_1/status",
         "status": "online",
         "last_seen": "2026-11-16T13:58:10+00:00",
@@ -49,7 +50,7 @@ INITIAL_DEVICES = {
         "name": "CONTROLFEED 2 (AVANTGARDE) NS 2111",
         "location": "AvantGarde",
         "solution_code": "control_feed",
-        "broker": "AWS (52.67.133.240)",
+        "broker": "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
         "topic": "devices/ALIMENTADOR_2/status",
         "status": "offline",
         "last_seen": None,
@@ -368,6 +369,36 @@ def encode_str(s):
     return struct.pack("!H", len(b)) + b
 
 
+def normalize_device_id(topic, data):
+    parts = topic.split("/")
+    raw_id = parts[1] if len(parts) >= 2 and parts[0] == "devices" else (
+        (data.get("id") or data.get("deviceId") or topic) if isinstance(data, dict) else topic
+    )
+    extra_id = f"{data.get('id', '')} {data.get('deviceId', '')}" if isinstance(data, dict) else ""
+    combined = f"{topic} {raw_id} {extra_id}".lower()
+    if "alimentador" in combined or "controlfeed" in combined:
+        ed_val = data.get("ed") if isinstance(data, dict) else None
+        if (
+            "alimentador_1" in combined
+            or "controlfeed_1" in combined
+            or "controlfeed/1" in combined
+            or "controlfeed1" in combined
+            or "2112" in combined
+            or ed_val == 1
+        ):
+            return "ALIMENTADOR_1"
+        if (
+            "alimentador_2" in combined
+            or "controlfeed_2" in combined
+            or "controlfeed/2" in combined
+            or "controlfeed2" in combined
+            or "2111" in combined
+            or ed_val == 2
+        ):
+            return "ALIMENTADOR_2"
+    return raw_id
+
+
 def process_mqtt_message(broker_name, topic, msg_str, retain):
     now_iso = datetime.now(timezone.utc).isoformat()
     try:
@@ -390,10 +421,11 @@ def process_mqtt_message(broker_name, topic, msg_str, retain):
             })
             del recent_mqtt_log[60:]
 
-        # Identifica o device_id a partir do tópico (ex: devices/ALIMENTADOR_1/status ou devices/Mestre_.../telemetry)
+        # Identifica o device_id a partir do tópico (ex: devices/ALIMENTADOR_1/status ou controlfeed)
         parts = topic.split("/")
-        dev_id = parts[1] if len(parts) >= 2 and parts[0] == "devices" else (data.get("id") or data.get("deviceId") or topic)
+        dev_id = normalize_device_id(topic, data)
         subtopic = parts[2] if len(parts) >= 3 else "telemetry"
+        topic_lower = topic.lower()
 
         if dev_id not in devices_state:
             # Ignora apenas status vazios de dispositivos de teste antigos se não tiverem telemetria
@@ -425,10 +457,11 @@ def process_mqtt_message(broker_name, topic, msg_str, retain):
         dev = devices_state[dev_id]
         dev["broker"] = broker_name
 
-        # Se for ALIMENTADOR_1 ou ALIMENTADOR_2, o payload de telemetria vem em /status!
+        # Se for ALIMENTADOR_1 / ALIMENTADOR_2 / controlfeed, o payload de telemetria pode vir em /status!
         is_telemetry = (
             subtopic == "telemetry"
             or dev_id.startswith("ALIMENTADOR_")
+            or "controlfeed" in topic_lower
             or any(k in data for k in ["vazao", "pressao", "temp_freezer", "d1", "po", "eg", "ep"])
         )
 
@@ -453,7 +486,7 @@ def process_mqtt_message(broker_name, topic, msg_str, retain):
 
 
 def infer_solution_code(dev_id, data):
-    if dev_id.startswith("ALIMENTADOR_"):
+    if dev_id.startswith("ALIMENTADOR_") or "controlfeed" in dev_id.lower():
         return "control_feed"
     if "_CP_" in dev_id or "Parshal" in dev_id:
         return "control_parshall_monitor"
@@ -476,11 +509,19 @@ def broker_worker(bcfg):
     port = bcfg["port"]
     user = bcfg["user"]
     pw = bcfg["pass"]
+    use_tls = bool(bcfg.get("tls"))
 
     while True:
         try:
-            print(f"[MQTT-{name}] Conectando a {host}:{port} ...")
-            s = socket.create_connection((host, port), timeout=8)
+            print(f"[MQTT-{name}] Conectando a {host}:{port} ({'TLS' if use_tls else 'TCP'}) ...")
+            raw_sock = socket.create_connection((host, port), timeout=8)
+            if use_tls:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                s = ctx.wrap_socket(raw_sock, server_hostname=host)
+            else:
+                s = raw_sock
             flags = 0x02 | 0x80 | 0x40
             cid = f"wbm_postman_bridge_{name}_{int(time.time()) % 10000}"
             payload = encode_str(cid) + encode_str(user) + encode_str(pw)
@@ -497,9 +538,6 @@ def broker_worker(bcfg):
             sub_vh = struct.pack("!H", 1)
             sub_pay = encode_str("#") + bytes([0])
             s.sendall(bytes([0x82]) + encode_varint(len(sub_vh) + len(sub_pay)) + sub_vh + sub_pay)
-
-            if name == "AWS":
-                save_and_publish_snapshot(s)
 
             s.settimeout(20.0)
             buf = b""
@@ -533,7 +571,7 @@ def broker_worker(bcfg):
                                 changed = True
                     buf = buf[idx:]
                     if changed and (time.time() - last_pub > 1.5):
-                        save_and_publish_snapshot(s if name == "AWS" else None)
+                        save_and_publish_snapshot(None)
                         last_pub = time.time()
                 except socket.timeout:
                     pass
@@ -541,8 +579,7 @@ def broker_worker(bcfg):
                 if time.time() - last_ping >= 25:
                     s.sendall(bytes([0xC0, 0x00]))  # PINGREQ
                     last_ping = time.time()
-                    if name == "AWS":
-                        save_and_publish_snapshot(s)
+                    save_and_publish_snapshot(None)
         except Exception as e:
             print(f"[MQTT-{name}] Reconectando após erro: {e}")
             time.sleep(5)

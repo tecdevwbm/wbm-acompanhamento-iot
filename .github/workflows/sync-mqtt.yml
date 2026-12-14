@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Coletar Telemetria MQTT (AWS 52.67.133.240 + ORACLE 163.176.56.133)
+      - name: Coletar Telemetria MQTT (mqtt.wbmtechnology.com.br:8883 + ORACLE 163.176.56.133)
         run: |
           node -e "
             const fs = require('fs');
@@ -45,7 +45,7 @@ jobs:
                 console.log('Snapshot atualizado com sucesso!');
               }
             };
-            fn({method:'GET'}, res);
+            fn({method:'GET', waitMs: 4000}, res);
           "
 
       - name: Executar Robô Automático das 08:15 (Seg-Sex) -> Google Forms
