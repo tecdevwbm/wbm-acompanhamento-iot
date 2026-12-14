@@ -116,8 +116,8 @@ const DEFAULT_DEVICES = {
     solution_code: "control_feed",
     broker: "AWS (52.67.133.240:1883)",
     topic: "devices/ALIMENTADOR_1/status",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 1,
     isPriority: true,
     formMapping: {
@@ -142,7 +142,7 @@ const DEFAULT_DEVICES = {
     solution_code: "control_feed",
     broker: "AWS (52.67.133.240:1883)",
     topic: "devices/ALIMENTADOR_2/status",
-    status: "online",
+    status: "offline",
     last_seen: null,
     priorityOrder: 2,
     isPriority: true,
@@ -168,8 +168,8 @@ const DEFAULT_DEVICES = {
     solution_code: "control_parshall_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_CC7B5CF835BC_CP_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 3,
     isPriority: true,
     formMapping: {
@@ -189,8 +189,8 @@ const DEFAULT_DEVICES = {
     solution_code: "control_flow_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_CC7B5CF20D9C_CF_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 4,
     isPriority: true,
     formMapping: {
@@ -210,8 +210,8 @@ const DEFAULT_DEVICES = {
     solution_code: "pressure_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_CC7B5CF20D9C_MP_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 5,
     isPriority: true,
     formMapping: {
@@ -231,8 +231,8 @@ const DEFAULT_DEVICES = {
     solution_code: "temp_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_8813BF023168_FRZ_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 6,
     isPriority: true,
     formMapping: {
@@ -252,8 +252,8 @@ const DEFAULT_DEVICES = {
     solution_code: "temp_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_CC7B5CFAF980_FRZ_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 7,
     isPriority: true,
     formMapping: {
@@ -273,8 +273,8 @@ const DEFAULT_DEVICES = {
     solution_code: "energy_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_8813BF00E570_CM_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 8,
     isPriority: true,
     formMapping: {
@@ -294,8 +294,8 @@ const DEFAULT_DEVICES = {
     solution_code: "inverter_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_8813BF00922C_CM_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 9,
     isPriority: true,
     formMapping: {
@@ -315,7 +315,7 @@ const DEFAULT_DEVICES = {
     solution_code: "control_parshall_monitor",
     broker: "ORACLE (163.176.56.133:1883)",
     topic: "devices/Mestre_BCDDC2CDA9B8_CP_1/telemetry",
-    status: "online",
+    status: "offline",
     last_seen: "2026-09-03T16:30:03+00:00",
     priorityOrder: 12,
     isPriority: false,
@@ -336,8 +336,8 @@ const DEFAULT_DEVICES = {
     solution_code: "control_temp_humidity_monitor",
     broker: "AWS / ORACLE",
     topic: "devices/Mestre_807D3AF2B53C_CTH_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 13,
     isPriority: false,
     formMapping: {
@@ -357,8 +357,8 @@ const DEFAULT_DEVICES = {
     solution_code: "control_parshall_monitor",
     broker: "AWS (52.67.133.240:1883)",
     topic: "devices/Mestre_48E72998A478_CP_1/telemetry",
-    status: "online",
-    last_seen: new Date().toISOString(),
+    status: "offline",
+    last_seen: null,
     priorityOrder: 14,
     isPriority: false,
     formMapping: {
@@ -488,7 +488,7 @@ async function loadCloudSubmissionsHistory() {
 // ============================================================================
 
 function initDevicesFromStorage() {
-  const cached = localStorage.getItem("wbm_mqtt_devices_cache_v2");
+  const cached = localStorage.getItem("wbm_mqtt_devices_cache_v3");
   state.devicesMap = JSON.parse(JSON.stringify(DEFAULT_DEVICES));
   if (cached) {
     try {
@@ -498,6 +498,7 @@ function initDevicesFromStorage() {
           state.devicesMap[k].latest = { ...state.devicesMap[k].latest, ...(v.latest || {}) };
           if (v.last_seen) state.devicesMap[k].last_seen = v.last_seen;
           if (v.status) state.devicesMap[k].status = v.status;
+          if (v.expected_interval_seconds) state.devicesMap[k].expected_interval_seconds = v.expected_interval_seconds;
         } else {
           state.devicesMap[k] = v;
         }
@@ -509,7 +510,7 @@ function initDevicesFromStorage() {
 
 function persistDevicesCache() {
   try {
-    localStorage.setItem("wbm_mqtt_devices_cache_v2", JSON.stringify(state.devicesMap));
+    localStorage.setItem("wbm_mqtt_devices_cache_v3", JSON.stringify(state.devicesMap));
   } catch (_) {}
 }
 
@@ -707,6 +708,7 @@ function mapLovableDeviceToEntry(d, latestMaps, cfgMaps) {
     topic: `devices/${id}/telemetry`,
     status: d.status || "online",
     last_seen: d.last_seen,
+    expected_interval_seconds: d.expected_interval_seconds || null,
     priorityOrder,
     isPriority,
     formMapping: { cliente, clienteOutro, equipamento, equipamentoOutro, identificacao, identificacaoOutro },
@@ -741,8 +743,10 @@ async function loadFromLovable() {
     pressure: indexBy(mpCfg, "device_id")
   };
 
+  const lovableIds = new Set();
   for (const d of devices) {
     if (d.device_id === "TEST_GENERIC_RETIRE_1") continue;
+    lovableIds.add(d.device_id);
     const entry = mapLovableDeviceToEntry(d, latestMaps, cfgMaps);
     state.devicesMap[d.device_id] = entry;
   }
@@ -755,6 +759,38 @@ async function loadFromLovable() {
     selectDevice(state.selectedDeviceId);
   }
   setSyncStatus("ok", `Lovable (Supabase) Online • ${devices.length} dispositivos sincronizados (${new Date().toLocaleTimeString("pt-BR")})`);
+  return lovableIds;
+}
+
+async function mergeMqttSnapshotForNonLovableDevices(lovableIds) {
+  if (!window.location.protocol.startsWith("http")) return;
+  try {
+    const res = await fetch("./webapp/mqtt_snapshot.json", { cache: "no-store" });
+    if (!res.ok) return;
+    const snap = await res.json();
+    if (!snap || !snap.devices) return;
+    let changed = false;
+    for (const [id, devData] of Object.entries(snap.devices)) {
+      if (lovableIds && lovableIds.has(id)) continue;
+      if (state.devicesMap[id]) {
+        state.devicesMap[id] = {
+          ...state.devicesMap[id],
+          ...devData,
+          formMapping: state.devicesMap[id].formMapping || devData.formMapping,
+          latest: { ...(state.devicesMap[id].latest || {}), ...(devData.latest || {}) }
+        };
+        changed = true;
+      }
+    }
+    if (changed) {
+      persistDevicesCache();
+      rebuildDevicesArray();
+      if (state.selectedDeviceId && state.devicesMap[state.selectedDeviceId]) {
+        const dev = state.devicesMap[state.selectedDeviceId];
+        populateFormUI(dev, state.generatedReports[dev.device_id]);
+      }
+    }
+  } catch (_) {}
 }
 
 async function loadFromPostmanMqtt(isFallback = false) {
@@ -806,7 +842,8 @@ async function loadAllDashboardData() {
 
   setSyncStatus("loading", "Sincronizando com o Lovable (WBM IoT Control)...");
   try {
-    await loadFromLovable();
+    const lovableIds = await loadFromLovable();
+    await mergeMqttSnapshotForNonLovableDevices(lovableIds);
   } catch (err) {
     console.warn("Lovable indisponível:", err.message);
     if (state.dataSourceMode === "lovable") {
@@ -1009,9 +1046,9 @@ function createDynamicDeviceEntry(devId, topic, data) {
 // ============================================================================
 
 function formatAge(isoTimestamp) {
-  if (!isoTimestamp) return { text: "Online via MQTT", minutes: 5 };
+  if (!isoTimestamp) return { text: "Sem registro", minutes: Infinity };
   const diffMs = Date.now() - new Date(isoTimestamp).getTime();
-  if (Number.isNaN(diffMs)) return { text: "Online via MQTT", minutes: 5 };
+  if (Number.isNaN(diffMs)) return { text: "Sem registro", minutes: Infinity };
   const mins = Math.max(0, Math.floor(diffMs / 60000));
   if (mins < 1) return { text: "agora mesmo", minutes: 0 };
   if (mins < 60) return { text: `há ${mins} min`, minutes: mins };
@@ -1023,7 +1060,7 @@ function formatAge(isoTimestamp) {
 }
 
 function formatDateTimeBR(isoTimestamp) {
-  if (!isoTimestamp) return new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (!isoTimestamp) return "Sem registro";
   const dt = new Date(isoTimestamp);
   if (Number.isNaN(dt.getTime())) return String(isoTimestamp);
   return dt.toLocaleString("pt-BR", {
@@ -1036,16 +1073,25 @@ function formatDateTimeBR(isoTimestamp) {
 }
 
 function formatHoraTexto(isoTimestamp, rawTsString = "") {
-  if (rawTsString) {
-    const m = String(rawTsString).match(/(\d{2}):(\d{2})/);
-    if (m) return `às ${m[1]}h${m[2]}`;
-  }
-  const dt = isoTimestamp ? new Date(isoTimestamp) : new Date();
-  if (Number.isNaN(dt.getTime())) {
-    const now = new Date();
-    return `às ${String(now.getHours()).padStart(2, "0")}h${String(now.getMinutes()).padStart(2, "0")}`;
-  }
   const now = new Date();
+  if (rawTsString) {
+    const fullMatch = String(rawTsString).match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
+    if (fullMatch) {
+      const [, dd, mo, yyyy, hh, mm] = fullMatch;
+      const todayD = String(now.getDate()).padStart(2, "0");
+      const todayM = String(now.getMonth() + 1).padStart(2, "0");
+      const todayY = String(now.getFullYear());
+      if (dd === todayD && mo === todayM && yyyy === todayY) {
+        return `às ${hh}h${mm}`;
+      }
+      return `em ${dd}/${mo}/${yyyy} às ${hh}h${mm}`;
+    }
+    const timeMatch = String(rawTsString).match(/(\d{2}):(\d{2})/);
+    if (timeMatch && !isoTimestamp) return `às ${timeMatch[1]}h${timeMatch[2]}`;
+  }
+  if (!isoTimestamp) return "sem registro recente";
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return "sem registro recente";
   const hh = String(dt.getHours()).padStart(2, "0");
   const mm = String(dt.getMinutes()).padStart(2, "0");
   const isToday =
@@ -1077,20 +1123,42 @@ function getNowForGoogleForms() {
   return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 
-function buildReportForDevice(dev, historyStats = null) {
+function evaluateCommunicationState(dev) {
+  const age = formatAge(dev.last_seen);
+  const explicitOffline = String(dev.status || "").toLowerCase() === "offline";
+  const cfNoComm = dev.solution_code === "control_flow_monitor" && Number(dev.latest?.er) === 7;
+  const offlineThresholdMin = dev.expected_interval_seconds
+    ? Math.max(360, Math.ceil((Number(dev.expected_interval_seconds) * 4) / 60))
+    : 1440;
+  const staleOffline = !Number.isFinite(age.minutes) || age.minutes > offlineThresholdMin;
+  return {
+    isOffline: explicitOffline || cfNoComm || staleOffline,
+    explicitOffline,
+    cfNoComm,
+    staleOffline,
+    age
+  };
+}
+
+function buildReportForDevice(dev, historyStats = null, statusOverride = null) {
   const id = dev.device_id;
   const sol = dev.solution_code;
   const d = dev.latest || {};
   const lastSeenIso = dev.last_seen;
-  const age = formatAge(lastSeenIso);
-  const lastSeenBR = d.ts || formatDateTimeBR(lastSeenIso);
+  const comm = evaluateCommunicationState(dev);
+  const age = comm.age;
   const horaLeitura = formatHoraTexto(lastSeenIso, d.ts);
+  const rawLastSeenBR = d.ts || formatDateTimeBR(lastSeenIso);
+  const lastSeenBR = rawLastSeenBR === "Sem registro" && horaLeitura !== "sem registro recente"
+    ? horaLeitura
+    : rawLastSeenBR;
 
-  let statusOperacional = "Operando normalmente";
-  let necessitaAcao = "Nao";
-  let resumoParts = [];
-  let obsParts = [];
+  let naturalStatus = "Operando normalmente";
   let metricsBadges = [];
+  let detalhesAtuais = "";
+  let detalhesUltimaLeitura = "";
+  let obsNormal = "Equipamento operando normalmente sem alertas ativos.";
+  let obsAlerta = "";
 
   if (sol === "control_feed" || id.startsWith("ALIMENTADOR_")) {
     const ep = d.ep ?? null;
@@ -1108,21 +1176,25 @@ function buildReportForDevice(dev, historyStats = null) {
     if (tensao !== null) metricsBadges.push({ label: "Bateria", value: `${fmtNum(tensao, 2)} V` });
     if (temp !== null) metricsBadges.push({ label: "Temperatura", value: `${temp} °C` });
 
-    statusOperacional = (er !== 0 || (tensao !== null && tensao < 10.8)) ? "Operando com observacoes" : "Operando normalmente";
-    necessitaAcao = statusOperacional === "Operando normalmente" ? "Nao" : "Sim, acompanhamento";
+    const hasAlert = er !== 0 || (tensao !== null && tensao < 10.8);
+    if (comm.isOffline) naturalStatus = "Sem comunicacao";
+    else if (hasAlert) naturalStatus = "Operando com observacoes";
 
-    resumoParts.push(
-      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
-      `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Nos dados atuais do equipamento (${id}), registra-se nível de estoque em ${fmtNum(ep, 1)}% (${eg ?? "N/D"} g), ` +
+    const resumoMetricas =
+      `nível de estoque em ${fmtNum(ep, 1)}% (${eg ?? "N/D"} g), ` +
       `tensão da bateria em ${fmtNum(tensao, 2)} V, corrente de ${fmtNum(corrente, 1)} mA, temperatura interna de ${temp ?? "N/D"} °C e código de erro ${er}` +
-      (qpc !== null ? ` (programação ativa: ${qpc} g/ciclo das ${hl}h às ${hd}h).` : ".")
-    );
-    obsParts.push(
-      er !== 0
-        ? `Atenção para código de erro reportado: ${er}.`
-        : "Alimentador operando normalmente com telemetria MQTT ativa."
-    );
+      (qpc !== null ? ` (programação: ${qpc} g/ciclo das ${hl}h às ${hd}h).` : ".");
+
+    detalhesAtuais = `Nos dados atuais do equipamento (${id}), registra-se ${resumoMetricas}`;
+    if (ep !== null || tensao !== null || temp !== null) {
+      detalhesUltimaLeitura = `Na última leitura disponível do equipamento (${id}), registrava-se ${resumoMetricas}`;
+    }
+    obsNormal = "Alimentador operando normalmente com telemetria MQTT ativa.";
+    if (er !== 0) {
+      obsAlerta = `Atenção para código de erro reportado: ${er}.`;
+    } else if (tensao !== null && tensao < 10.8) {
+      obsAlerta = `Atenção: Tensão da bateria em ${fmtNum(tensao, 2)} V (abaixo de 10,8 V). Acompanhar alimentação.`;
+    }
   } else if (sol === "control_parshall_monitor") {
     const vazao = d.vazao ?? d.flow ?? null;
     const lamina = d.lamina ?? d.water_sheet ?? null;
@@ -1137,25 +1209,24 @@ function buildReportForDevice(dev, historyStats = null) {
     if (tensao !== null) metricsBadges.push({ label: "Bateria", value: `${fmtNum(tensao)} V` });
     if (temp !== null) metricsBadges.push({ label: "Temperatura", value: `${fmtNum(temp, 1)} °C` });
 
-    statusOperacional = (err !== 0 || (tensao !== null && tensao < 11.0))
-      ? "Operando com observacoes"
-      : "Operando normalmente";
-    necessitaAcao = statusOperacional === "Operando normalmente" ? "Nao" : "Sim, acompanhamento";
+    const hasAlert = err !== 0 || (tensao !== null && tensao < 11.0);
+    if (comm.isOffline) naturalStatus = "Sem comunicacao";
+    else if (hasAlert) naturalStatus = "Operando com observacoes";
 
-    resumoParts.push(
-      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
-      `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Nos parâmetros atuais do equipamento, registra-se vazão de ${fmtNum(vazao)} m³/h, lâmina d'água de ${fmtNum(lamina)} mm, ` +
-      `temperatura de ${fmtNum(temp, 1)} °C e tensão da bateria em ${fmtNum(tensao)} V (ciclo configurado: Sleep ${sleep} min / Acordado ${acordado} s).`
-    );
-    if (historyStats && historyStats.count > 0) {
-      resumoParts.push(`Nas últimas 24h (${historyStats.count} leituras no Lovable), a vazão média foi de ${fmtNum(historyStats.avg)} m³/h (mín: ${fmtNum(historyStats.min)} | máx: ${fmtNum(historyStats.max)} m³/h).`);
+    const resumoMetricas =
+      `vazão de ${fmtNum(vazao)} m³/h, lâmina d'água de ${fmtNum(lamina)} mm, ` +
+      `temperatura de ${fmtNum(temp, 1)} °C e tensão da bateria em ${fmtNum(tensao)} V (ciclo configurado: Sleep ${sleep} min / Acordado ${acordado} s).`;
+
+    detalhesAtuais = `Nos parâmetros atuais do equipamento, registra-se ${resumoMetricas}`;
+    if (vazao !== null || lamina !== null || tensao !== null) {
+      detalhesUltimaLeitura = `Na última leitura disponível, registrava-se ${resumoMetricas}`;
     }
-    obsParts.push(
-      tensao !== null && tensao < 11.0
-        ? `Atenção: Tensão da bateria em ${fmtNum(tensao)} V (abaixo de 11,0 V). Acompanhar curva de descarga.`
-        : "Equipamento operando dentro dos parâmetros normais de vazão, nível e bateria."
-    );
+    obsNormal = "Equipamento operando dentro dos parâmetros normais de vazão, nível e bateria.";
+    if (err !== 0) {
+      obsAlerta = `Atenção: Código de erro ${err} reportado no equipamento.`;
+    } else if (tensao !== null && tensao < 11.0) {
+      obsAlerta = `Atenção: Tensão da bateria em ${fmtNum(tensao)} V (abaixo de 11,0 V). Acompanhar curva de descarga.`;
+    }
   } else if (sol === "control_flow_monitor") {
     const po = d.po ?? 0;
     const md = d.md === 1 ? "Automático" : d.md === 2 ? "Manual" : `Modo ${d.md ?? "Manual"}`;
@@ -1168,19 +1239,18 @@ function buildReportForDevice(dev, historyStats = null) {
     metricsBadges.push({ label: "Ciclos / Voltas", value: `${qc} / ${qv}` });
     metricsBadges.push({ label: "Erro", value: `${er}` });
 
-    statusOperacional = er === 7 ? "Sem comunicacao" : er !== 0 ? "Operando com observacoes" : "Operando normalmente";
-    necessitaAcao = statusOperacional === "Operando normalmente" ? "Nao" : "Sim, acompanhamento";
+    if (comm.isOffline || er === 7) naturalStatus = "Sem comunicacao";
+    else if (er !== 0) naturalStatus = "Operando com observacoes";
 
-    resumoParts.push(
-      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
-      `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Nos dados atuais do equipamento, a válvula encontra-se na posição ${po}%, operando em modo ${md}, com ${qc} ciclos, ${qv} voltas acumuladas e status: ${CF_ERRORS[er] || `Erro ${er}`}.`
-    );
-    obsParts.push(
-      er !== 0
-        ? `Atenção para código de erro reportado: ${CF_ERRORS[er] || er}.`
-        : "Operação normal via MQTT, sem falhas de atuador ou posicionamento."
-    );
+    const resumoMetricas =
+      `a válvula encontrava-se na posição ${po}%, em modo ${md}, com ${qc} ciclos, ${qv} voltas acumuladas e status: ${CF_ERRORS[er] || `Erro ${er}`}.`;
+
+    detalhesAtuais = `Nos dados atuais do equipamento, a válvula encontra-se na posição ${po}%, operando em modo ${md}, com ${qc} ciclos, ${qv} voltas acumuladas e status: ${CF_ERRORS[er] || `Erro ${er}`}.`;
+    detalhesUltimaLeitura = `Na última leitura disponível, ${resumoMetricas}`;
+    obsNormal = "Operação normal via MQTT, sem falhas de atuador ou posicionamento.";
+    if (er !== 0) {
+      obsAlerta = `Atenção para código de erro reportado: ${CF_ERRORS[er] || er}.`;
+    }
   } else if (sol === "pressure_monitor") {
     const pressao = d.pressao ?? d.pressure ?? null;
     const temp = d.temp ?? d.temperature ?? null;
@@ -1193,23 +1263,25 @@ function buildReportForDevice(dev, historyStats = null) {
     if (temp !== null) metricsBadges.push({ label: "Temp. Local", value: `${fmtNum(temp, 1)} °C` });
     metricsBadges.push({ label: "Faixa", value: `${pMin}–${pMax} ${unit}` });
 
-    statusOperacional = err !== 0 ? "Operando com observacoes" : "Operando normalmente";
-    necessitaAcao = statusOperacional === "Operando normalmente" ? "Nao" : "Sim, acompanhamento";
+    if (comm.isOffline) naturalStatus = "Sem comunicacao";
+    else if (err !== 0) naturalStatus = "Operando com observacoes";
 
-    resumoParts.push(
-      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
-      `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Nos dados atuais do equipamento, registra-se pressão de ${fmtNum(pressao)} ${unit} (faixa operacional de ${pMin} a ${pMax} ${unit}), temperatura local de ${fmtNum(temp, 1)} °C e código de erro ${err}.`
-    );
-    if (historyStats && historyStats.count > 0) {
-      resumoParts.push(`Nas últimas 24h (${historyStats.count} leituras no Lovable), a pressão média foi de ${fmtNum(historyStats.avg)} ${unit} (mín: ${fmtNum(historyStats.min)} | máx: ${fmtNum(historyStats.max)} ${unit}).`);
+    const resumoMetricas =
+      `pressão de ${fmtNum(pressao)} ${unit} (faixa operacional de ${pMin} a ${pMax} ${unit}), temperatura local de ${fmtNum(temp, 1)} °C e código de erro ${err}.`;
+
+    detalhesAtuais = `Nos dados atuais do equipamento, registra-se ${resumoMetricas}`;
+    if (pressao !== null || temp !== null) {
+      detalhesUltimaLeitura = `Na última leitura disponível, registrava-se ${resumoMetricas}`;
     }
-    obsParts.push("Pressão da linha estável e dentro dos limites operacionais.");
+    obsNormal = "Pressão da linha estável e dentro dos limites operacionais.";
+    if (err !== 0) {
+      obsAlerta = `Atenção: Código de erro ${err} reportado no transmissor de pressão.`;
+    }
   } else if (sol === "temp_monitor") {
     const tFreezer = d.temp_freezer ?? d.d3 ?? d.payload?.d3 ?? null;
     const tCtrl = d.d4 ?? d.payload?.d4 ?? null;
     const tAmb = d.temp_local ?? d.temp_amb ?? d.d2 ?? d.payload?.d2 ?? null;
-    const vcc = d.tensao ?? d.d1 ?? d.payload?.d1 ?? 15;
+    const vcc = d.tensao ?? d.d1 ?? d.payload?.d1 ?? null;
     const limitC = d.limite_temp_alerta ?? d.d9 ?? d.payload?.d9 ?? -50;
     const err = d.error ?? d.d5 ?? 0;
 
@@ -1219,34 +1291,149 @@ function buildReportForDevice(dev, historyStats = null) {
     if (vcc !== null) metricsBadges.push({ label: "Tensão", value: `${vcc} V` });
 
     const tempHigh = tFreezer !== null && limitC !== null && tFreezer > limitC;
-    statusOperacional = (tempHigh || err !== 0) ? "Operando com observacoes" : "Operando normalmente";
-    necessitaAcao = statusOperacional === "Operando normalmente" ? "Nao" : "Sim, acompanhamento";
+    if (comm.isOffline) naturalStatus = "Sem comunicacao";
+    else if (tempHigh || err !== 0) naturalStatus = "Operando com observacoes";
 
-    resumoParts.push(
-      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
-      `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Nos dados atuais do equipamento, registra-se temperatura interna do freezer em ${fmtNum(tFreezer, 1)} °C (limite de alerta: ${limitC} °C), ` +
-      `temperatura do controlador em ${fmtNum(tCtrl, 1)} °C, temperatura ambiente de ${fmtNum(tAmb, 1)} °C e alimentação em ${vcc} V.`
-    );
-    if (historyStats && historyStats.count > 0) {
-      resumoParts.push(`Nas últimas 24h (${historyStats.count} leituras no Lovable), a temperatura do freezer teve média de ${fmtNum(historyStats.avg, 1)} °C (mín: ${fmtNum(historyStats.min, 1)} | máx: ${fmtNum(historyStats.max, 1)} °C).`);
+    const resumoMetricas =
+      `temperatura interna do freezer em ${fmtNum(tFreezer, 1)} °C (limite de alerta: ${limitC} °C), ` +
+      `temperatura do controlador em ${fmtNum(tCtrl, 1)} °C, temperatura ambiente de ${fmtNum(tAmb, 1)} °C e alimentação em ${vcc ?? "N/D"} V.`;
+
+    detalhesAtuais = `Nos dados atuais do equipamento, registra-se ${resumoMetricas}`;
+    if (tFreezer !== null || tAmb !== null) {
+      detalhesUltimaLeitura = `Na última leitura disponível, registrava-se ${resumoMetricas}`;
     }
-    obsParts.push(
-      tempHigh
-        ? `Atenção: Temperatura (${fmtNum(tFreezer, 1)} °C) acima do limite configurado (${limitC} °C).`
-        : "Freezer operando normalmente dentro da faixa térmica ultrabaixa esperada."
-    );
+    obsNormal = "Freezer operando normalmente dentro da faixa térmica ultrabaixa esperada.";
+    if (tempHigh) {
+      obsAlerta = `Atenção: Temperatura (${fmtNum(tFreezer, 1)} °C) acima do limite configurado (${limitC} °C).`;
+    } else if (err !== 0) {
+      obsAlerta = `Atenção: Código de erro ${err} reportado no monitor de temperatura.`;
+    }
   } else {
     const entries = Object.entries(d).filter(([k, v]) => typeof v !== "object" && v !== null);
     entries.slice(0, 4).forEach(([k, v]) => {
       metricsBadges.push({ label: k, value: String(v) });
     });
+    if (comm.isOffline) naturalStatus = "Sem comunicacao";
+    const listStr = entries.map(([k, v]) => `${k}=${v}`).join(", ");
+    detalhesAtuais = `Parâmetros atuais registrados via monitoramento: ${listStr || "Operação normal"}.`;
+    if (listStr) {
+      detalhesUltimaLeitura = `Na última leitura disponível, registrava-se: ${listStr}.`;
+    }
+    obsNormal = "Equipamento operando normalmente sem alertas ativos.";
+  }
+
+  const statusOperacional = statusOverride || naturalStatus;
+  let necessitaAcao = "Nao";
+  const resumoParts = [];
+  const obsParts = [];
+  const idadeTxt = age.text !== "Sem registro" ? ` (${age.text})` : "";
+  const temLeituraValida = horaLeitura !== "sem registro recente";
+
+  if (statusOperacional === "Sem comunicacao") {
+    necessitaAcao = "Sim, acompanhamento";
+    if (comm.cfNoComm) {
+      resumoParts.push(
+        `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se sem comunicação (Código 7: Sem Comunicação), sem transmissão regular de telemetria. ` +
+        (temLeituraValida ? `A última leitura válida foi registrada ${horaLeitura}${idadeTxt}.` : `Não há registro recente de leituras válidas no sistema.`) +
+        (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+      );
+      obsParts.push(
+        `Equipamento sem comunicação (Código 7: Sem Comunicação). ` +
+        (temLeituraValida ? `Último pacote recebido ${horaLeitura}${idadeTxt}. ` : "") +
+        `Necessário verificar alimentação elétrica, conexão RS485/atuador, sinal de conectividade (M2M/Wi-Fi) e acompanhar o restabelecimento.`
+      );
+    } else if (temLeituraValida) {
+      resumoParts.push(
+        `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se sem comunicação no momento, sem transmissão ativa de novos dados. ` +
+        `A última leitura válida foi registrada ${horaLeitura}${idadeTxt}.` +
+        (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+      );
+      obsParts.push(
+        `Equipamento sem comunicação desde ${lastSeenBR}${idadeTxt}. ` +
+        `Não há recebimento de novos pacotes de telemetria; verificar alimentação elétrica/bateria, sinal de conectividade (M2M/Wi-Fi) e status do dispositivo em campo.`
+      );
+    } else {
+      resumoParts.push(
+        `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se sem comunicação no momento, sem registro recente de transmissão de dados no sistema.`
+      );
+      obsParts.push(
+        `Equipamento sem comunicação e sem leituras recentes registradas no painel. Verificar alimentação elétrica/bateria, conectividade (M2M/Wi-Fi/broker) e funcionamento do dispositivo em campo.`
+      );
+    }
+  } else if (statusOperacional === "Operando com observacoes") {
+    necessitaAcao = "Sim, acompanhamento";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em operação com observações, com a última leitura registrada ${horaLeitura}. ` +
+      detalhesAtuais
+    );
+    if (historyStats && historyStats.count > 0) {
+      const unitLabel = sol === "pressure_monitor" ? ` ${d.unit || "bar"}` : sol === "temp_monitor" ? " °C" : " m³/h";
+      const varDesc = sol === "pressure_monitor" ? "a pressão média foi de" : sol === "temp_monitor" ? "a temperatura do freezer teve média de" : "a vazão média foi de";
+      const histDec = sol === "temp_monitor" ? 1 : 2;
+      resumoParts.push(`Nas últimas 24h (${historyStats.count} leituras no Lovable), ${varDesc} ${fmtNum(historyStats.avg, histDec)}${unitLabel} (mín: ${fmtNum(historyStats.min, histDec)} | máx: ${fmtNum(historyStats.max, histDec)}${unitLabel}).`);
+    }
+    obsParts.push(obsAlerta || "Equipamento operando com observações. Manter acompanhamento remoto dos parâmetros.");
+  } else if (statusOperacional === "Operando normalmente") {
+    necessitaAcao = "Nao";
     resumoParts.push(
       `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em funcionamento contínuo e sem interrupções. ` +
       `A transmissão de dados permanece ativa e regular, com a última leitura registrada ${horaLeitura}. ` +
-      `Parâmetros atuais registrados via MQTT: ${entries.map(([k, v]) => `${k}=${v}`).join(", ") || "Operação normal"}.`
+      detalhesAtuais
     );
-    obsParts.push("Equipamento operando normalmente sem alertas ativos.");
+    if (historyStats && historyStats.count > 0) {
+      const unitLabel = sol === "pressure_monitor" ? ` ${d.unit || "bar"}` : sol === "temp_monitor" ? " °C" : " m³/h";
+      const varDesc = sol === "pressure_monitor" ? "a pressão média foi de" : sol === "temp_monitor" ? "a temperatura do freezer teve média de" : "a vazão média foi de";
+      const histDec = sol === "temp_monitor" ? 1 : 2;
+      resumoParts.push(`Nas últimas 24h (${historyStats.count} leituras no Lovable), ${varDesc} ${fmtNum(historyStats.avg, histDec)}${unitLabel} (mín: ${fmtNum(historyStats.min, histDec)} | máx: ${fmtNum(historyStats.max, histDec)}${unitLabel}).`);
+    }
+    obsParts.push(obsNormal);
+  } else if (statusOperacional === "Em manutencao") {
+    necessitaAcao = "Sim, acompanhamento";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se em manutenção no momento` +
+      (temLeituraValida ? `, com a última leitura registrada ${horaLeitura}${idadeTxt}.` : ".") +
+      (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+    );
+    obsParts.push("Equipamento em manutenção programada ou corretiva em campo. Manter acompanhamento até a normalização e retorno da operação.");
+  } else if (statusOperacional === "Aguardando manutencao") {
+    necessitaAcao = "Sim, manutencao corretiva";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se aguardando manutenção` +
+      (temLeituraValida ? `, com a última leitura registrada ${horaLeitura}${idadeTxt}.` : ".") +
+      (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+    );
+    obsParts.push("Equipamento aguardando atendimento de manutenção corretiva. Acompanhar agendamento e retorno operacional.");
+  } else if (statusOperacional === "Aguardando atualizacao") {
+    necessitaAcao = "Sim, atualizacao de firmware";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se aguardando atualização de software/firmware` +
+      (temLeituraValida ? `, com a última leitura registrada ${horaLeitura}${idadeTxt}.` : ".") +
+      (detalhesAtuais ? ` ${detalhesAtuais}` : "")
+    );
+    obsParts.push("Equipamento aguardando atualização de firmware/configuração pela equipe técnica.");
+  } else if (statusOperacional === "Parado") {
+    necessitaAcao = "Sim, acompanhamento";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se parado no momento` +
+      (temLeituraValida ? `, com a última leitura registrada ${horaLeitura}${idadeTxt}.` : ".") +
+      (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+    );
+    obsParts.push("Equipamento parado em campo. Verificar motivo da parada junto à operação local e acompanhar retomada.");
+  } else if (statusOperacional === "Desligado") {
+    necessitaAcao = "Sim, acompanhamento";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, o equipamento encontra-se desligado e sem transmissão ativa de telemetria` +
+      (temLeituraValida ? ` (última leitura registrada ${horaLeitura}${idadeTxt}).` : ".") +
+      (detalhesUltimaLeitura ? ` ${detalhesUltimaLeitura}` : "")
+    );
+    obsParts.push("Equipamento desligado em campo. Confirmar necessidade de religamento junto ao cliente/operação local.");
+  } else {
+    necessitaAcao = "Sim, acompanhamento";
+    resumoParts.push(
+      `Conforme acompanhamento realizado pelo painel de monitoramento, não foi possível verificar o status operacional remoto do equipamento no momento` +
+      (temLeituraValida ? ` (último registro ${horaLeitura}${idadeTxt}).` : ".")
+    );
+    obsParts.push("Não foi possível verificar as condições do equipamento remotamente. Realizar nova verificação e acompanhar conectividade.");
   }
 
   return {
@@ -1271,6 +1458,24 @@ function buildReportForDevice(dev, historyStats = null) {
     ageText: age.text,
     lastSeenBR
   };
+}
+
+function handleStatusOperacionalChange() {
+  const dev = state.devicesMap[state.selectedDeviceId];
+  const sel = document.getElementById("f-statusOperacional");
+  if (!dev || !sel) return;
+  const rep = buildReportForDevice(dev, null, sel.value);
+  state.generatedReports[dev.device_id] = rep;
+
+  const acaoEl = document.getElementById("f-necessitaAcao");
+  const resumoEl = document.getElementById("f-resumo");
+  const obsEl = document.getElementById("f-observacoes");
+  if (acaoEl) acaoEl.value = rep.necessitaAcao;
+  if (resumoEl) resumoEl.value = rep.resumo;
+  if (obsEl) obsEl.value = rep.observacoes;
+
+  updatePreviewLink();
+  renderDeviceList();
 }
 
 // ============================================================================
@@ -2726,6 +2931,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initBotScheduler();
   loadAllDashboardData();
 
+  document.getElementById("f-statusOperacional")?.addEventListener("change", handleStatusOperacionalChange);
   document.getElementById("acompanhamento-form")?.addEventListener("input", updatePreviewLink);
   document.getElementById("acompanhamento-form")?.addEventListener("change", updatePreviewLink);
 });
@@ -2824,20 +3030,27 @@ function renderHistoryCalendarModal(selectedDay = null) {
     return;
   }
 
-  tableEl.innerHTML = listToRender.map(item => `
+  tableEl.innerHTML = listToRender.map(item => {
+    const badgeClass = item.statusOperacional === "Operando normalmente"
+      ? "bg-[#2ce610]/15 text-[#2ce610]"
+      : item.statusOperacional === "Operando com observacoes"
+      ? "bg-amber-500/20 text-amber-300"
+      : "bg-rose-500/20 text-rose-300";
+    return `
     <div class="p-3.5 rounded-xl bg-[#08090a] border border-[#232a2f] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs font-mono text-[#2ce610] font-bold">${escapeHtml((item.dateKey || "").split("-").reverse().join("/"))} ${escapeHtml(item.time || "")}</span>
           <span class="font-bold text-white text-sm">${escapeHtml(item.deviceName)}</span>
-          <span class="px-2 py-0.5 text-[10px] rounded-full bg-[#2ce610]/15 text-[#2ce610] font-semibold">${escapeHtml(item.statusOperacional)}</span>
+          <span class="px-2 py-0.5 text-[10px] rounded-full ${badgeClass} font-semibold">${escapeHtml(item.statusOperacional)}</span>
           <span class="px-2 py-0.5 text-[10px] rounded-full bg-zinc-800 text-zinc-300">${escapeHtml(item.mode || "")}</span>
         </div>
         <div class="text-xs text-zinc-400">${escapeHtml(item.cliente)} • Resp: ${escapeHtml(item.responsavel)}</div>
         <div class="text-xs text-zinc-300 line-clamp-2">${escapeHtml(item.resumo)}</div>
       </div>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function exportSubmissionsHistoryCSV() {

@@ -2,8 +2,9 @@ name: Robô Diário (08:15) e Snapshot MQTT
 
 on:
   schedule:
-    - cron: '15 11 * * 1-5'   # 08:15 BRT (Segunda a Sexta) - Envio Automático para Google Forms
-    - cron: '0 */2 * * *'     # A cada 2 horas - Apenas atualiza snapshot MQTT
+    - cron: '15 11 * * 1-5'   # 08:15 BRT (Seg-Sex) - Envio principal
+    - cron: '45 11 * * 1-5'   # 08:45 BRT (Seg-Sex) - Janela de segurança 1
+    - cron: '30 12 * * 1-5'   # 09:30 BRT (Seg-Sex) - Janela de segurança 2
   workflow_dispatch:
     inputs:
       auto_submit_forms:
@@ -48,7 +49,9 @@ jobs:
           "
 
       - name: Executar Robô Automático das 08:15 (Seg-Sex) -> Google Forms
-        if: github.event.schedule == '15 11 * * 1-5' || (github.event_name == 'workflow_dispatch' && inputs.auto_submit_forms == 'true')
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.auto_submit_forms == 'true')
+        env:
+          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: node ./scripts/auto_submit_forms.js
 
       - name: Salvar Snapshot e Histórico da Nuvem
@@ -56,4 +59,8 @@ jobs:
           git config user.name "WBM MQTT Bot"
           git config user.email "tecnico2@wbmtechnology.com.br"
           git add webapp/mqtt_snapshot.json webapp/cloud_submissions_history.json
-          git diff --staged --quiet || (git commit -m "chore: snapshot MQTT e envio automático 08:15" && git push)
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: snapshot MQTT e envio automático 08:15"
+            git pull --rebase origin main || true
+            git push
+          fi
