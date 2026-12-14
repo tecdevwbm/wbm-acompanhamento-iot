@@ -717,6 +717,14 @@ const MQTT_WS_URL = "wss://mqtt.wbmtechnology.com.br/mqtt";
 const MQTT_USER = "tecnicos";
 const MQTT_PASS = "Wbm.technology01";
 const LOCAL_BRIDGE_URL = "http://localhost:8080/api/snapshot";
+const REMOTE_SNAPSHOT_URLS = [
+  "https://raw.githubusercontent.com/tecdevwbm/wbm-acompanhamento-iot/main/webapp/mqtt_snapshot.json",
+  "https://tecdevwbm.github.io/wbm-acompanhamento-iot/webapp/mqtt_snapshot.json"
+];
+const REMOTE_HISTORY_URLS = [
+  "https://raw.githubusercontent.com/tecdevwbm/wbm-acompanhamento-iot/main/webapp/cloud_submissions_history.json",
+  "https://tecdevwbm.github.io/wbm-acompanhamento-iot/webapp/cloud_submissions_history.json"
+];
 
 const GOOGLE_FORM_ID = "1FAIpQLSfKZcEDkmh44Anhkyk2EBvYyzl3MdBAaC9h1ckC_OaOzgwj0Q";
 const GOOGLE_FORM_VIEW_URL = `https://docs.google.com/forms/d/e/${GOOGLE_FORM_ID}/viewform`;
@@ -1162,27 +1170,37 @@ function saveSentToday(deviceId, mode, reportObj = null) {
   updateStatsCounters();
 }
 
+async function fetchJsonFirstAvailable(urls, timeoutMs = 6000) {
+  for (const url of urls) {
+    try {
+      const res = await fetchWithTimeout(url, { cache: "no-store" }, url.startsWith(LOCAL_BRIDGE_URL) ? 900 : timeoutMs);
+      if (res.ok) return await res.json();
+    } catch (_) {}
+  }
+  return null;
+}
+
 async function loadCloudSubmissionsHistory() {
-  if (!window.location.protocol.startsWith("http")) return;
+  const ts = Date.now();
+  const urls = window.location.protocol.startsWith("http")
+    ? [`./webapp/cloud_submissions_history.json?t=${ts}`, ...REMOTE_HISTORY_URLS.map(u => `${u}?t=${ts}`)]
+    : REMOTE_HISTORY_URLS.map(u => `${u}?t=${ts}`);
+  const data = await fetchJsonFirstAvailable(urls, 6000);
+  if (!data || !Array.isArray(data.submissions)) return;
   try {
-    const res = await fetch("./webapp/cloud_submissions_history.json", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (Array.isArray(data.submissions)) {
-      state.cloudSubmissions = data.submissions;
-      const todayKey = getTodayKey();
-      let changed = false;
-      for (const item of data.submissions) {
-        if (item.dateKey === todayKey && item.deviceId && !state.sentToday[item.deviceId]) {
-          state.sentToday[item.deviceId] = { time: item.time || "08:15", mode: item.mode || "Robô Nuvem (08:15)" };
-          changed = true;
-        }
+    state.cloudSubmissions = data.submissions;
+    const todayKey = getTodayKey();
+    let changed = false;
+    for (const item of data.submissions) {
+      if (item.dateKey === todayKey && item.deviceId && !state.sentToday[item.deviceId]) {
+        state.sentToday[item.deviceId] = { time: item.time || "08:15", mode: item.mode || "Robô Nuvem (08:15)" };
+        changed = true;
       }
-      if (changed) {
-        localStorage.setItem("wbm_sent_" + todayKey, JSON.stringify(state.sentToday));
-        renderDeviceList();
-        updateStatsCounters();
-      }
+    }
+    if (changed) {
+      localStorage.setItem("wbm_sent_" + todayKey, JSON.stringify(state.sentToday));
+      renderDeviceList();
+      updateStatsCounters();
     }
   } catch (_) {}
 }
@@ -1467,62 +1485,55 @@ async function loadFromLovable() {
 }
 
 async function mergeMqttSnapshotForNonLovableDevices(lovableIds) {
-  if (!window.location.protocol.startsWith("http")) return;
-  try {
-    const res = await fetch("./webapp/mqtt_snapshot.json", { cache: "no-store" });
-    if (!res.ok) return;
-    const snap = await res.json();
-    if (!snap || !snap.devices) return;
-    let changed = false;
-    for (const [id, devData] of Object.entries(snap.devices)) {
-      if (lovableIds && lovableIds.has(id)) continue;
-      if (state.devicesMap[id]) {
-        state.devicesMap[id] = {
-          ...state.devicesMap[id],
-          ...devData,
-          formMapping: state.devicesMap[id].formMapping || devData.formMapping,
-          latest: { ...(state.devicesMap[id].latest || {}), ...(devData.latest || {}) }
-        };
-        changed = true;
-      }
+  const ts = Date.now();
+  const urls = window.location.protocol.startsWith("http")
+    ? [`./webapp/mqtt_snapshot.json?t=${ts}`, ...REMOTE_SNAPSHOT_URLS.map(u => `${u}?t=${ts}`)]
+    : [LOCAL_BRIDGE_URL, ...REMOTE_SNAPSHOT_URLS.map(u => `${u}?t=${ts}`)];
+
+  const snap = await fetchJsonFirstAvailable(urls, 6000);
+  if (!snap || !snap.devices) return;
+  let changed = false;
+  for (const [id, devData] of Object.entries(snap.devices)) {
+    if (lovableIds && lovableIds.has(id)) continue;
+    if (state.devicesMap[id]) {
+      state.devicesMap[id] = {
+        ...state.devicesMap[id],
+        ...devData,
+        name: state.devicesMap[id].name || devData.name,
+        formMapping: state.devicesMap[id].formMapping || devData.formMapping,
+        latest: { ...(state.devicesMap[id].latest || {}), ...(devData.latest || {}) }
+      };
+      changed = true;
     }
-    if (changed) {
-      persistDevicesCache();
-      rebuildDevicesArray();
-      if (state.selectedDeviceId && state.devicesMap[state.selectedDeviceId]) {
-        const dev = state.devicesMap[state.selectedDeviceId];
-        populateFormUI(dev, state.generatedReports[dev.device_id]);
-      }
+  }
+  if (changed) {
+    persistDevicesCache();
+    rebuildDevicesArray();
+    if (state.selectedDeviceId && state.devicesMap[state.selectedDeviceId]) {
+      const dev = state.devicesMap[state.selectedDeviceId];
+      populateFormUI(dev, state.generatedReports[dev.device_id]);
     }
-  } catch (_) {}
+  }
 }
 
 async function loadFromPostmanMqtt(isFallback = false) {
   state.activeSource = "postman";
   updateSourceBadgeUI();
 
-  const endpoints = [];
-  if (window.location.protocol.startsWith("http")) {
-    endpoints.push("/api/snapshot");
-    endpoints.push("./webapp/mqtt_snapshot.json");
-  }
-  endpoints.push(LOCAL_BRIDGE_URL);
+  const ts = Date.now();
+  const endpoints = window.location.protocol.startsWith("http")
+    ? ["/api/snapshot", `./webapp/mqtt_snapshot.json?t=${ts}`, LOCAL_BRIDGE_URL, ...REMOTE_SNAPSHOT_URLS.map(u => `${u}?t=${ts}`)]
+    : [LOCAL_BRIDGE_URL, ...REMOTE_SNAPSHOT_URLS.map(u => `${u}?t=${ts}`)];
 
-  for (const url of endpoints) {
-    try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (res.ok) {
-        const snap = await res.json();
-        applySnapshotData(snap);
-        setSyncStatus(
-          "ok",
-          isFallback
-            ? `⚠️ Lovable fora do ar — usando Postman (MQTT) automaticamente (${new Date().toLocaleTimeString("pt-BR")})`
-            : `Postman (MQTT Direto) Ativo • Atualizado às ${new Date().toLocaleTimeString("pt-BR")}`
-        );
-        break;
-      }
-    } catch (_) {}
+  const snap = await fetchJsonFirstAvailable(endpoints, 6000);
+  if (snap) {
+    applySnapshotData(snap);
+    setSyncStatus(
+      "ok",
+      isFallback
+        ? `⚠️ Lovable fora do ar — usando Postman (MQTT) automaticamente (${new Date().toLocaleTimeString("pt-BR")})`
+        : `Postman (MQTT Direto) Ativo • Atualizado às ${new Date().toLocaleTimeString("pt-BR")}`
+    );
   }
 
   if (window.location.protocol !== "https:") {

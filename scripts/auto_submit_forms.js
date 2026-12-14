@@ -261,7 +261,10 @@ function fetchMqttSnapshotData() {
               ...merged.devices[k],
               ...v,
               latest: { ...(merged.devices[k].latest || {}), ...(v.latest || {}) },
-              last_seen: v.last_seen || merged.devices[k].last_seen
+              last_seen: v.last_seen || merged.devices[k].last_seen,
+              status: v.status || merged.devices[k].status,
+              topic: v.topic || merged.devices[k].topic,
+              broker: v.broker || merged.devices[k].broker
             };
           } else {
             merged.devices[k] = v;
@@ -270,7 +273,7 @@ function fetchMqttSnapshotData() {
         resolve(merged);
       }
     };
-    fetchSnapshotApi({ method: "GET" }, mockRes);
+    fetchSnapshotApi({ method: "GET", waitMs: 65000, waitForDevices: ["ALIMENTADOR_1", "ALIMENTADOR_2"] }, mockRes);
   });
 }
 

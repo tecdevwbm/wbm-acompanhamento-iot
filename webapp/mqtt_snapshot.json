@@ -1,15 +1,15 @@
 {
-  "updated_at": "2026-12-13T23:40:13.813Z",
+  "updated_at": "2026-12-14T14:02:13.690Z",
   "devices": {
     "ALIMENTADOR_1": {
       "device_id": "ALIMENTADOR_1",
       "name": "CONTROLFEED 1 (AVANTGARDE) NS 2112",
       "location": "AvantGarde",
       "solution_code": "control_feed",
-      "broker": "AWS",
+      "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_1/status",
       "status": "online",
-      "last_seen": "2026-11-16T20:59:16.592154+00:00",
+      "last_seen": "2026-12-14T14:02:13.688Z",
       "priorityOrder": 1,
       "isPriority": true,
       "formMapping": {
@@ -23,22 +23,22 @@
       "latest": {
         "id": "ALIMENTADOR_1",
         "ed": 1,
-        "tp": 21,
-        "eg": 6022,
-        "ep": 86.02857,
+        "tp": 31,
+        "eg": 6118,
+        "ep": 87.4,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "16/11/2026 17:58:36",
+        "ts": "14/12/2026 11:01:25",
         "c_ps": {
           "qpc": 132,
           "tc": 5,
           "hl": 8,
           "hd": 18
         },
-        "i": 420.685,
-        "v": 11.4048,
+        "i": 0,
+        "v": 11.444,
         "c_pt": [
           {
             "h": 8,
@@ -69,10 +69,10 @@
       "name": "CONTROLFEED 2 (AVANTGARDE) NS 2111",
       "location": "AvantGarde",
       "solution_code": "control_feed",
-      "broker": "AWS",
+      "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_2/status",
       "status": "online",
-      "last_seen": "2026-11-16T20:59:10.659055+00:00",
+      "last_seen": "2026-12-14T14:02:13.688Z",
       "priorityOrder": 2,
       "isPriority": true,
       "formMapping": {
@@ -86,14 +86,14 @@
       "latest": {
         "id": "ALIMENTADOR_2",
         "ed": 2,
-        "tp": 21,
-        "eg": 4800,
-        "ep": 68.57143,
+        "tp": 32,
+        "eg": 6436,
+        "ep": 91.94286,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "16/11/2026 17:58:40",
+        "ts": "14/12/2026 11:01:22",
         "c_ps": {
           "qpc": 300,
           "tc": 20,
@@ -122,8 +122,8 @@
             "q": 0
           }
         ],
-        "i": 44.72,
-        "v": 11.3424
+        "i": 0,
+        "v": 11.3574
       },
       "history24h": []
     },
@@ -557,10 +557,10 @@
       "name": "aqualabo",
       "location": "AWS",
       "solution_code": "generic",
-      "broker": "AWS",
-      "topic": "devices/aqualabo/test/8813bf014338/status",
+      "broker": "WBM_TLS",
+      "topic": "devices/aqualabo/test/cc7b5cfb3340/status",
       "status": "online",
-      "last_seen": "2026-12-13T23:40:13.813Z",
+      "last_seen": "2026-12-14T14:02:13.688Z",
       "priorityOrder": 30,
       "isPriority": false,
       "formMapping": {
@@ -2810,7 +2810,7 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/status",
       "status": "online",
-      "last_seen": "2026-12-13T23:40:13.813Z",
+      "last_seen": "2026-12-14T14:02:13.690Z",
       "latest": {}
     },
     "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry": {
@@ -2819,23 +2819,249 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry",
       "status": "online",
-      "last_seen": "2026-12-12T14:32:48.277Z",
+      "last_seen": "2026-12-14T14:02:13.690Z",
       "latest": {}
+    },
+    "ALIMENTADOR_3": {
+      "device_id": "ALIMENTADOR_3",
+      "name": "ALIMENTADOR_3",
+      "broker": "WBM_TLS",
+      "topic": "devices/ALIMENTADOR_3/status",
+      "status": "online",
+      "last_seen": "2026-12-14T14:02:13.688Z",
+      "latest": {
+        "id": "ALIMENTADOR_3",
+        "ed": 3,
+        "tp": 28,
+        "eg": 0,
+        "ep": 0,
+        "al": false,
+        "am": false,
+        "er": 3,
+        "pf": 0,
+        "ts": "14/12/2026 10:59:39",
+        "c_ps": {
+          "qpc": 100,
+          "tc": 60,
+          "hl": 8,
+          "hd": 18
+        },
+        "c_pt": [
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          }
+        ],
+        "i": 0,
+        "v": 11.5208
+      }
     }
   },
   "recent_log": [
     {
-      "ts": "2026-12-12T14:32:48.277Z",
+      "ts": "2026-12-14T14:02:13.690Z",
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry",
       "payload": {
-        "ts": 1797085968,
+        "ts": 1797256874,
         "fw": "0.1.0",
-        "nm": -102.03,
+        "nm": 97.28,
         "p_pos": 184.57,
-        "p_neg": -174.22,
+        "p_neg": -181.95,
         "ok": true,
         "ovl": false
+      },
+      "retain": false
+    },
+    {
+      "ts": "2026-12-14T14:02:13.688Z",
+      "broker": "WBM_TLS",
+      "topic": "devices/ALIMENTADOR_1/status",
+      "payload": {
+        "id": "ALIMENTADOR_1",
+        "ed": 1,
+        "tp": 31,
+        "eg": 6118,
+        "ep": 87.4,
+        "al": false,
+        "am": false,
+        "er": 0,
+        "pf": 1,
+        "ts": "14/12/2026 11:01:25",
+        "c_ps": {
+          "qpc": 132,
+          "tc": 5,
+          "hl": 8,
+          "hd": 18
+        },
+        "c_pt": [
+          {
+            "h": 8,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 14,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 14,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 19,
+            "m": 0,
+            "q": 110
+          }
+        ],
+        "i": 0,
+        "v": 11.444
+      },
+      "retain": false
+    },
+    {
+      "ts": "2026-12-14T14:02:13.688Z",
+      "broker": "WBM_TLS",
+      "topic": "devices/ALIMENTADOR_2/status",
+      "payload": {
+        "id": "ALIMENTADOR_2",
+        "ed": 2,
+        "tp": 32,
+        "eg": 6436,
+        "ep": 91.94286,
+        "al": false,
+        "am": false,
+        "er": 0,
+        "pf": 1,
+        "ts": "14/12/2026 11:01:22",
+        "c_ps": {
+          "qpc": 300,
+          "tc": 20,
+          "hl": 8,
+          "hd": 18
+        },
+        "c_pt": [
+          {
+            "h": 8,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 14,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 17,
+            "m": 0,
+            "q": 110
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          }
+        ],
+        "i": 0,
+        "v": 11.3574
+      },
+      "retain": false
+    },
+    {
+      "ts": "2026-12-14T14:02:13.688Z",
+      "broker": "WBM_TLS",
+      "topic": "devices/aqualabo/test/cc7b5cfb3340/telemetry",
+      "payload": {
+        "ts": 1797256886,
+        "fw": "0.1.0",
+        "probes": [
+          {
+            "id": 20,
+            "type": "ph",
+            "online": true,
+            "age_s": 0,
+            "temp_c": 25.4718,
+            "ph": 5.48611,
+            "redox_mv": 7.05565,
+            "ph_electrode_mv": 89.0479
+          },
+          {
+            "id": 60,
+            "type": "mes5",
+            "online": true,
+            "age_s": 0,
+            "temp_c": 25.891,
+            "sludge_blanket_pct": 93.6977,
+            "tss_g_l": 1.12039,
+            "turbidity_fau": 423.648
+          }
+        ]
+      },
+      "retain": false
+    },
+    {
+      "ts": "2026-12-14T14:02:13.688Z",
+      "broker": "WBM_TLS",
+      "topic": "devices/ALIMENTADOR_3/status",
+      "payload": {
+        "id": "ALIMENTADOR_3",
+        "ed": 3,
+        "tp": 28,
+        "eg": 0,
+        "ep": 0,
+        "al": false,
+        "am": false,
+        "er": 3,
+        "pf": 0,
+        "ts": "14/12/2026 10:59:39",
+        "c_ps": {
+          "qpc": 100,
+          "tc": 60,
+          "hl": 8,
+          "hd": 18
+        },
+        "c_pt": [
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          },
+          {
+            "h": 0,
+            "m": 0,
+            "q": 0
+          }
+        ],
+        "i": 0,
+        "v": 11.5208
       },
       "retain": false
     }

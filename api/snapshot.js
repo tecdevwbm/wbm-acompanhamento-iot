@@ -67,16 +67,20 @@ function normalizeDeviceId(topic, data) {
   return rawId;
 }
 
-function fetchBrokerRetainedAndLive(bcfg, waitMs = 2500) {
+function fetchBrokerRetainedAndLive(bcfg, waitMs = 2500, waitForDevices = []) {
   return new Promise((resolve) => {
     const messages = [];
+    const targetSet = new Set(waitForDevices || []);
+    const foundTargets = new Set();
     let buf = Buffer.alloc(0);
     let finished = false;
     let client = null;
+    let earlyTimer = null;
 
     const done = () => {
       if (finished) return;
       finished = true;
+      if (earlyTimer) clearTimeout(earlyTimer);
       try { if (client) client.destroy(); } catch (_) {}
       resolve(messages);
     };
@@ -85,7 +89,7 @@ function fetchBrokerRetainedAndLive(bcfg, waitMs = 2500) {
 
     const sendConnect = () => {
       const cid = `wbm_vercel_${bcfg.name}_${Math.floor(Math.random() * 99999)}`;
-      const vh = Buffer.concat([encodeStr("MQTT"), Buffer.from([4, 0xc2, 0, 30])]);
+      const vh = Buffer.concat([encodeStr("MQTT"), Buffer.from([4, 0xc2, 0, 60])]);
       const pay = Buffer.concat([encodeStr(cid), encodeStr(bcfg.user), encodeStr(bcfg.pass)]);
       const connPkt = Buffer.concat([Buffer.from([0x10]), encodeVarint(vh.length + pay.length), vh, pay]);
       client.write(connPkt);
@@ -133,6 +137,21 @@ function fetchBrokerRetainedAndLive(bcfg, waitMs = 2500) {
           const pOffset = 2 + tlen + (qos > 0 ? 2 : 0);
           const msgStr = body.slice(pOffset).toString("utf8");
           messages.push({ broker: bcfg.name, topic, msgStr, retain: Boolean(retain) });
+
+          if (targetSet.size > 0 && !earlyTimer) {
+            let parsed = {};
+            try { parsed = JSON.parse(msgStr); } catch (_) {}
+            const normId = normalizeDeviceId(topic, parsed);
+            if (targetSet.has(normId)) {
+              foundTargets.add(normId);
+              if (Array.from(targetSet).every((t) => foundTargets.has(t))) {
+                earlyTimer = setTimeout(() => {
+                  clearTimeout(timer);
+                  done();
+                }, 500);
+              }
+            }
+          }
         }
       }
       buf = buf.slice(idx);
@@ -160,9 +179,12 @@ module.exports = async (req, res) => {
 
   try {
     const waitMs = Number(req?.waitMs) || 2500;
+    const waitForDevices = Array.isArray(req?.waitForDevices)
+      ? req.waitForDevices
+      : (waitMs > 5000 ? ["ALIMENTADOR_1", "ALIMENTADOR_2"] : []);
     const [wbmMsgs, oracleMsgs] = await Promise.all([
-      fetchBrokerRetainedAndLive(BROKERS[0], waitMs),
-      fetchBrokerRetainedAndLive(BROKERS[1], waitMs)
+      fetchBrokerRetainedAndLive(BROKERS[0], waitMs, waitForDevices),
+      fetchBrokerRetainedAndLive(BROKERS[1], Math.min(waitMs, 3500), [])
     ]);
 
     const allMsgs = [...wbmMsgs, ...oracleMsgs];

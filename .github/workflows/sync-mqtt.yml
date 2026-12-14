@@ -35,6 +35,9 @@ jobs:
                   if (current.devices[k]) {
                     current.devices[k].latest = { ...(current.devices[k].latest || {}), ...(v.latest || {}) };
                     if (v.last_seen) current.devices[k].last_seen = v.last_seen;
+                    if (v.status) current.devices[k].status = v.status;
+                    if (v.broker) current.devices[k].broker = v.broker;
+                    if (v.topic) current.devices[k].topic = v.topic;
                   } else {
                     current.devices[k] = v;
                   }
@@ -45,7 +48,7 @@ jobs:
                 console.log('Snapshot atualizado com sucesso!');
               }
             };
-            fn({method:'GET', waitMs: 4000}, res);
+            fn({method:'GET', waitMs: 65000, waitForDevices: ['ALIMENTADOR_1', 'ALIMENTADOR_2']}, res);
           "
 
       - name: Executar Robô Automático das 08:15 (Seg-Sex) -> Google Forms
