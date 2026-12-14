@@ -169,6 +169,27 @@ const DEFAULT_DEVICES = {
       i: 410.0, v: 11.33
     }
   },
+  "ALIMENTADOR_3": {
+    device_id: "ALIMENTADOR_3",
+    name: "CONTROLFEED 3 (ALIMENTADOR_3)",
+    location: "WBM / Bancada",
+    solution_code: "control_feed",
+    broker: "WBM TLS (mqtt.wbmtechnology.com.br:8883)",
+    topic: "devices/ALIMENTADOR_3/status",
+    status: "offline",
+    last_seen: null,
+    priorityOrder: 11,
+    isPriority: false,
+    formMapping: {
+      cliente: "Outro",
+      clienteOutro: "AvantGarde",
+      equipamento: "Control Flow Gate",
+      equipamentoOutro: "",
+      identificacao: "Outro",
+      identificacaoOutro: "CONTROLFEED 3 (ALIMENTADOR_3)"
+    },
+    latest: {}
+  },
   "Mestre_CC7B5CF835BC_CP_1": {
     device_id: "Mestre_CC7B5CF835BC_CP_1",
     name: "ControlParshal 1 (Nascente Itabirito V2)",
@@ -395,6 +416,8 @@ const state = {
   botEnabled: localStorage.getItem("wbm_bot_enabled") !== "false",
   lastBotRunDate: localStorage.getItem("wbm_last_bot_run_date") || "",
   filterMode: "priority",
+  statusFilter: null,
+  priorityOverrides: JSON.parse(localStorage.getItem("wbm_priority_overrides_v1") || "{}"),
   devicesMap: {},
   devices: [],
   selectedDeviceId: null,
@@ -407,6 +430,8 @@ const state = {
   submissionsHistory: JSON.parse(localStorage.getItem("wbm_submissions_history_v1") || "[]"),
   cloudSubmissions: [],
   monthlyReportMonth: getTodayKey().slice(0, 7),
+  monthlyReportMode: "device",
+  selectedReportClient: null,
   historyCalendarMonth: getTodayKey().slice(0, 7),
   historySelectedDay: null
 };
@@ -482,7 +507,10 @@ async function loadCloudSubmissionsHistory() {
     ? [`./webapp/cloud_submissions_history.json?t=${ts}`, ...REMOTE_HISTORY_URLS.map(u => `${u}?t=${ts}`)]
     : REMOTE_HISTORY_URLS.map(u => `${u}?t=${ts}`);
   const data = await fetchJsonFirstAvailable(urls, 6000);
-  if (!data || !Array.isArray(data.submissions)) return;
+  if (!data || !Array.isArray(data.submissions)) {
+    updateCloudBotBadgeUI();
+    return;
+  }
   try {
     state.cloudSubmissions = data.submissions;
     const todayKey = getTodayKey();
@@ -499,6 +527,39 @@ async function loadCloudSubmissionsHistory() {
       updateStatsCounters();
     }
   } catch (_) {}
+  updateCloudBotBadgeUI();
+}
+
+function updateCloudBotBadgeUI() {
+  const badge = document.getElementById("cloud-bot-badge");
+  if (!badge) return;
+
+  const todayKey = getTodayKey();
+  const list = Array.isArray(state.cloudSubmissions) ? state.cloudSubmissions : [];
+  const todayItems = list.filter(x => x.dateKey === todayKey);
+
+  if (todayItems.length > 0) {
+    const t = todayItems[0].time || "08:15";
+    badge.textContent = `🤖 Robô 08:15: enviado hoje (${t} • ${todayItems.length} equip.)`;
+    badge.className = "cursor-pointer px-2 py-0.5 text-[10px] font-bold uppercase rounded-md bg-[#2ce610]/15 text-[#2ce610] border border-[#2ce610]/40 hover:border-[#2ce610] transition";
+    return;
+  }
+
+  const last = list[0];
+  let lastTxt = "";
+  if (last && last.dateKey) {
+    const [, mm, dd] = last.dateKey.split("-");
+    lastTxt = ` • últ. ${dd}/${mm} ${last.time || ""}`.trimEnd();
+  }
+
+  const dow = new Date().getDay();
+  if (dow >= 1 && dow <= 5) {
+    badge.textContent = `🤖 Robô 08:15: pendente hoje${lastTxt}`;
+    badge.className = "cursor-pointer px-2 py-0.5 text-[10px] font-bold uppercase rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:border-amber-400 transition";
+  } else {
+    badge.textContent = `🤖 Robô 08:15: fim de semana${lastTxt ? ` (${lastTxt.replace(" • ", "")})` : ""}`;
+    badge.className = "cursor-pointer px-2 py-0.5 text-[10px] font-bold uppercase rounded-md bg-zinc-800/80 text-zinc-300 border border-zinc-700 hover:border-wbm-green/50 transition";
+  }
 }
 
 // ============================================================================
@@ -532,7 +593,21 @@ function persistDevicesCache() {
   } catch (_) {}
 }
 
+function applyPriorityOverrides() {
+  for (const dev of Object.values(state.devicesMap)) {
+    if (dev.defaultIsPriority === undefined) {
+      dev.defaultIsPriority = Boolean(dev.isPriority);
+    }
+    if (Object.prototype.hasOwnProperty.call(state.priorityOverrides, dev.device_id)) {
+      dev.isPriority = Boolean(state.priorityOverrides[dev.device_id]);
+    } else {
+      dev.isPriority = Boolean(dev.defaultIsPriority);
+    }
+  }
+}
+
 function rebuildDevicesArray() {
+  applyPriorityOverrides();
   state.devices = Object.values(state.devicesMap).sort((a, b) => {
     if ((a.priorityOrder || 50) !== (b.priorityOrder || 50)) {
       return (a.priorityOrder || 50) - (b.priorityOrder || 50);
@@ -2067,6 +2142,52 @@ function createWeeklyBarChartSVG(weeks, unit) {
   `;
 }
 
+function getClientLabelForDevice(dev) {
+  const fm = dev?.formMapping || {};
+  return fm.cliente === "Outro" ? (fm.clienteOutro || dev.location || "WBM") : (fm.cliente || dev.location || "WBM");
+}
+
+function getClientGroupsForMonthlyReport() {
+  const groupsMap = new Map();
+  for (const dev of state.devices) {
+    const clientName = getClientLabelForDevice(dev);
+    if (!groupsMap.has(clientName)) {
+      groupsMap.set(clientName, { clientName, devices: [], priorityCount: 0 });
+    }
+    const g = groupsMap.get(clientName);
+    g.devices.push(dev);
+    if (dev.isPriority) g.priorityCount++;
+  }
+  return Array.from(groupsMap.values()).sort((a, b) => {
+    if ((b.priorityCount > 0) !== (a.priorityCount > 0)) return b.priorityCount > 0 ? 1 : -1;
+    if (b.devices.length !== a.devices.length) return b.devices.length - a.devices.length;
+    return a.clientName.localeCompare(b.clientName);
+  });
+}
+
+function setMonthlyReportMode(mode) {
+  state.monthlyReportMode = mode === "client" ? "client" : "device";
+  const btnDev = document.getElementById("mr-mode-device");
+  const btnCli = document.getElementById("mr-mode-client");
+  const selDev = document.getElementById("mr-device-select");
+  const selCli = document.getElementById("mr-client-select");
+
+  if (btnDev) {
+    btnDev.className = state.monthlyReportMode === "device"
+      ? "px-3 py-1.5 rounded-lg text-xs font-bold bg-[#2ce610] text-black transition"
+      : "px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition";
+  }
+  if (btnCli) {
+    btnCli.className = state.monthlyReportMode === "client"
+      ? "px-3 py-1.5 rounded-lg text-xs font-bold bg-[#2ce610] text-black transition"
+      : "px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition";
+  }
+  if (selDev) selDev.classList.toggle("hidden", state.monthlyReportMode === "client");
+  if (selCli) selCli.classList.toggle("hidden", state.monthlyReportMode !== "client");
+
+  renderMonthlyReportContent();
+}
+
 function openMonthlyReportModal(customDeviceId = null) {
   const devId = customDeviceId || state.selectedDeviceId || state.devices[0]?.device_id;
   const dev = state.devicesMap[devId] || state.devices[0];
@@ -2083,24 +2204,261 @@ function openMonthlyReportModal(customDeviceId = null) {
     ).join("");
   }
 
-  const monthInput = document.getElementById("mr-month-input");
-  if (monthInput && !monthInput.value) {
-    monthInput.value = state.monthlyReportMonth;
+  // Popula seletor de cliente consolidado no modal
+  const clientSelect = document.getElementById("mr-client-select");
+  if (clientSelect) {
+    const groups = getClientGroupsForMonthlyReport();
+    const defaultClient = state.selectedReportClient && groups.some(g => g.clientName === state.selectedReportClient)
+      ? state.selectedReportClient
+      : getClientLabelForDevice(dev);
+    clientSelect.innerHTML = groups.map(g =>
+      `<option value="${escapeHtml(g.clientName)}" ${g.clientName === defaultClient ? "selected" : ""}>${escapeHtml(g.clientName)} (${g.devices.length} equip.)</option>`
+    ).join("");
   }
 
-  renderMonthlyReportContent();
+  const monthInput = document.getElementById("mr-month-input");
+  if (monthInput) {
+    monthInput.value = state.monthlyReportMonth || getTodayKey().slice(0, 7);
+  }
+
   modal.classList.remove("hidden");
+  setMonthlyReportMode(state.monthlyReportMode || "device");
 }
 
 function closeMonthlyReportModal() {
   document.getElementById("monthly-report-modal")?.classList.add("hidden");
 }
 
+function computeClientMonthlyReportData(clientName, clientDevices, monthVal, realHistoryById = {}) {
+  const items = clientDevices.map(dev => computeMonthlyReportData(dev, monthVal, realHistoryById[dev.device_id] || null));
+  const totalDevices = items.length || 1;
+  const totalReadings = items.reduce((acc, it) => acc + (it.totalReadings || 0), 0);
+
+  const avgNorm = items.reduce((acc, it) => acc + (it.normalPct || 0), 0) / totalDevices;
+  const avgObs = items.reduce((acc, it) => acc + (it.obsPct || 0), 0) / totalDevices;
+  let normalPct = +avgNorm.toFixed(1);
+  let obsPct = +avgObs.toFixed(1);
+  let offlinePct = +(100 - normalPct - obsPct).toFixed(1);
+  if (offlinePct < 0) {
+    offlinePct = 0;
+    const sum = normalPct + obsPct;
+    if (sum > 0) {
+      normalPct = +((normalPct / sum) * 100).toFixed(1);
+      obsPct = +(100 - normalPct).toFixed(1);
+    }
+  }
+
+  const realCount = items.filter(it => it.isRealHistory).length;
+  const isRealHistory = realCount > 0;
+  const mesLabel = items[0]?.mesLabel || monthVal;
+  const equipNames = items.map(it => it.dev.name).join(", ");
+  const dispGlobal = +(normalPct + obsPct).toFixed(1);
+
+  const resumoExecutivo =
+    `Durante o período de ${mesLabel}, os ${totalDevices} equipamentos monitorados da planta ${clientName} (${equipNames}) ` +
+    `totalizaram ${totalReadings.toLocaleString("pt-BR")} leituras consolidadas de telemetria${isRealHistory ? " (incluindo histórico real de 30 dias do supervisório WBM / Lovable)" : ""}. ` +
+    `A disponibilidade operacional média da planta foi de ${fmtNum(dispGlobal, 1)}% (${fmtNum(normalPct, 1)}% em condição normal, ${fmtNum(obsPct, 1)}% com observações preventivas e ${fmtNum(offlinePct, 1)}% indisponível/técnico).`;
+
+  const attentionItems = items.filter(it => it.offlinePct >= 5 || it.obsPct >= 5 || it.batteryV < 11.0);
+  const parecerTecnico = attentionItems.length > 0
+    ? `Com base na análise consolidada de ${mesLabel} para o cliente ${clientName}, o parque monitorado apresentou operação regular na maioria dos ativos, com recomendação de acompanhamento preventivo para: ${attentionItems.map(a => a.dev.name).join(", ")}. Recomenda-se manter o monitoramento remoto diário pela equipe de engenharia da WBM Technology.`
+    : `Com base na análise consolidada de ${mesLabel} para o cliente ${clientName}, todos os ${totalDevices} equipamentos monitorados operaram de forma estável, com alimentação elétrica adequada e telemetria regular. Recomenda-se manter a rotina diária de acompanhamento remoto automatizado pela WBM Technology.`;
+
+  return {
+    clientName,
+    monthVal,
+    mesLabel,
+    totalDevices,
+    totalReadings,
+    normalPct,
+    obsPct,
+    offlinePct,
+    dispGlobal,
+    isRealHistory,
+    realCount,
+    items,
+    resumoExecutivo,
+    parecerTecnico
+  };
+}
+
+function paintClientMonthlyReportDOM(cr, isLoadingHistory = false) {
+  window.__currentClientMonthlyReport = cr;
+
+  const container = document.getElementById("monthly-report-body");
+  if (!container) return;
+
+  const sourceNotice = isLoadingHistory
+    ? `<div class="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">⏳ Consultando histórico real de 30 dias no Lovable para todos os equipamentos de ${escapeHtml(cr.clientName)}...</div>`
+    : cr.isRealHistory
+    ? `<div class="px-3.5 py-2 rounded-xl bg-[#2ce610]/10 border border-[#2ce610]/30 text-[#2ce610] text-xs font-semibold">✓ Consolidado com Dados Reais do Lovable (${cr.realCount}/${cr.totalDevices} ativos com histórico completo • ${cr.totalReadings.toLocaleString("pt-BR")} leituras em ${escapeHtml(cr.mesLabel)})</div>`
+    : `<div class="px-3.5 py-2 rounded-xl bg-zinc-800/70 border border-zinc-700 text-zinc-300 text-xs">ℹ️ Consolidado com base nos pacotes recentes de telemetria de ${escapeHtml(cr.clientName)} (${escapeHtml(cr.mesLabel)})</div>`;
+
+  container.innerHTML = `
+    ${sourceNotice}
+    <!-- KPIs Consolidados da Planta -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="p-4 rounded-xl bg-[#08090a] border border-[#232a2f]">
+        <div class="text-xs text-zinc-400">Cliente / Planta</div>
+        <div class="text-base font-extrabold text-white mt-1 truncate">${escapeHtml(cr.clientName)}</div>
+        <div class="text-[11px] text-zinc-500 mt-0.5">${escapeHtml(cr.mesLabel)}</div>
+      </div>
+      <div class="p-4 rounded-xl bg-[#08090a] border border-[#232a2f]">
+        <div class="text-xs text-zinc-400">Equipamentos Monitorados</div>
+        <div class="text-2xl font-extrabold text-[#2ce610] mt-1">${cr.totalDevices}</div>
+        <div class="text-[11px] text-zinc-500 mt-0.5">Ativos consolidados</div>
+      </div>
+      <div class="p-4 rounded-xl bg-[#08090a] border border-[#232a2f]">
+        <div class="text-xs text-zinc-400">Disponibilidade Global</div>
+        <div class="text-2xl font-extrabold text-[#2ce610] mt-1">${fmtNum(cr.dispGlobal, 1)}%</div>
+        <div class="text-[11px] text-zinc-500 mt-0.5">${fmtNum(cr.normalPct, 1)}% normal</div>
+      </div>
+      <div class="p-4 rounded-xl bg-[#08090a] border border-[#232a2f]">
+        <div class="text-xs text-zinc-400">Total de Leituras (Mês)</div>
+        <div class="text-2xl font-extrabold text-white mt-1">${cr.totalReadings.toLocaleString("pt-BR")}</div>
+        <div class="text-[11px] text-zinc-500 mt-0.5">Pacotes de telemetria</div>
+      </div>
+    </div>
+
+    <!-- Gráfico de Pizza Consolidado + Comparativo por Equipamento -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="p-5 rounded-xl bg-[#08090a] border border-[#232a2f] space-y-4">
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-[#2ce610]">Gráfico de Pizza • Disponibilidade Consolidada</h4>
+          <p class="text-xs text-zinc-400">Média operacional dos ${cr.totalDevices} equipamentos de ${escapeHtml(cr.clientName)}</p>
+        </div>
+        ${createPieChartSVG(cr.normalPct, cr.obsPct, cr.offlinePct)}
+      </div>
+
+      <div class="p-5 rounded-xl bg-[#08090a] border border-[#232a2f] space-y-4">
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-[#2ce610]">Disponibilidade por Equipamento</h4>
+          <p class="text-xs text-zinc-400">Comparativo mensal em ${escapeHtml(cr.mesLabel)}</p>
+        </div>
+        <div class="space-y-3 pt-1">
+          ${cr.items.map(it => {
+            const disp = +(it.normalPct + it.obsPct).toFixed(1);
+            return `
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs gap-2">
+                  <span class="font-semibold text-zinc-200 truncate">${escapeHtml(it.dev.name)}</span>
+                  <span class="font-bold text-[#2ce610] shrink-0">${fmtNum(disp, 1)}% <span class="text-zinc-500 font-normal">(${it.totalReadings} leit.)</span></span>
+                </div>
+                <div class="w-full h-3 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-[#22b80c] to-[#2ce610]" style="width: ${Math.min(100, Math.max(8, Math.round(disp)))}%"></div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabela Consolidada de Todos os Equipamentos do Cliente -->
+    <div class="p-5 rounded-xl bg-[#08090a] border border-[#232a2f] space-y-3">
+      <h4 class="text-xs font-bold uppercase tracking-wider text-[#2ce610]">Tabela Consolidada • Todos os Equipamentos (${escapeHtml(cr.clientName)})</h4>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-zinc-800 text-zinc-400 uppercase">
+              <th class="py-2.5 px-3">Equipamento</th>
+              <th class="py-2.5 px-3">Variável Principal</th>
+              <th class="py-2.5 px-3">Média (Mín / Máx)</th>
+              <th class="py-2.5 px-3">Leituras</th>
+              <th class="py-2.5 px-3">Bateria / Alim.</th>
+              <th class="py-2.5 px-3">Disponibilidade</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-zinc-800/70 text-zinc-200">
+            ${cr.items.map(it => {
+              const dec = it.unit === "°C" ? 1 : 2;
+              const disp = +(it.normalPct + it.obsPct).toFixed(1);
+              return `
+                <tr>
+                  <td class="py-2.5 px-3 font-semibold text-white">${escapeHtml(it.dev.name)}</td>
+                  <td class="py-2.5 px-3 text-zinc-400">${escapeHtml(it.varName)}</td>
+                  <td class="py-2.5 px-3 font-bold text-[#2ce610]">${fmtNum(it.baseVal, dec)} ${escapeHtml(it.unit)} <span class="text-zinc-500 font-normal">(${fmtNum(it.minVal, dec)} – ${fmtNum(it.maxVal, dec)})</span></td>
+                  <td class="py-2.5 px-3">${it.totalReadings.toLocaleString("pt-BR")}</td>
+                  <td class="py-2.5 px-3">${fmtNum(it.batteryV, 2)} V</td>
+                  <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-[#2ce610]/15 text-[#2ce610] font-semibold">${fmtNum(disp, 1)}%</span></td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Cards Resumidos por Equipamento -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      ${cr.items.map(it => {
+        const dec = it.unit === "°C" ? 1 : 2;
+        return `
+          <div class="p-4 rounded-xl bg-[#08090a] border border-[#232a2f] space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-sm text-white truncate">${escapeHtml(it.dev.name)}</div>
+              <span class="px-2 py-0.5 text-[10px] rounded-full bg-[#2ce610]/15 text-[#2ce610] font-bold">${fmtNum(it.normalPct, 1)}% Normal</span>
+            </div>
+            <div class="text-[11px] text-zinc-400">${escapeHtml(it.equipTipo)} • Média: <strong class="text-white">${fmtNum(it.baseVal, dec)} ${escapeHtml(it.unit)}</strong></div>
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              ${it.weeks.map(w => `
+                <div class="p-2 rounded-lg bg-[#111416] border border-[#232a2f] flex justify-between gap-1">
+                  <span class="text-zinc-400 truncate">${escapeHtml(w.semana.replace(/ \(.*\)/, ""))}</span>
+                  <span class="font-bold text-[#2ce610]">${escapeHtml(w.med)}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+
+    <!-- Textos Editáveis do Relatório Consolidado -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="space-y-1.5">
+        <label class="block text-xs font-bold uppercase tracking-wider text-zinc-300">Resumo Executivo Consolidado (Editável p/ o PDF)</label>
+        <textarea id="mr-exec-summary" rows="4" class="w-full p-3 rounded-xl bg-[#08090a] border border-[#232a2f] text-xs text-zinc-100 leading-relaxed focus:outline-none focus:border-[#2ce610]">${escapeHtml(cr.resumoExecutivo)}</textarea>
+      </div>
+      <div class="space-y-1.5">
+        <label class="block text-xs font-bold uppercase tracking-wider text-zinc-300">Parecer Técnico e Recomendações (Editável p/ o PDF)</label>
+        <textarea id="mr-tech-conclusion" rows="4" class="w-full p-3 rounded-xl bg-[#08090a] border border-[#232a2f] text-xs text-zinc-100 leading-relaxed focus:outline-none focus:border-[#2ce610]">${escapeHtml(cr.parecerTecnico)}</textarea>
+      </div>
+    </div>
+  `;
+}
+
 async function renderMonthlyReportContent() {
-  const devId = document.getElementById("mr-device-select")?.value || state.selectedDeviceId;
   const monthVal = document.getElementById("mr-month-input")?.value || getTodayKey().slice(0, 7);
   state.monthlyReportMonth = monthVal;
 
+  if (state.monthlyReportMode === "client") {
+    const clientName = document.getElementById("mr-client-select")?.value;
+    const groups = getClientGroupsForMonthlyReport();
+    const group = groups.find(g => g.clientName === clientName) || groups[0];
+    if (!group) return;
+    state.selectedReportClient = group.clientName;
+
+    paintClientMonthlyReportDOM(
+      computeClientMonthlyReportData(group.clientName, group.devices, monthVal, {}),
+      state.activeSource === "lovable"
+    );
+
+    if (state.activeSource === "lovable") {
+      const results = await Promise.all(
+        group.devices.map(async d => [d.device_id, await fetchMonthlyRealHistoryFromLovable(d, monthVal)])
+      );
+      const realHistoryById = Object.fromEntries(results);
+      if (state.monthlyReportMode === "client" && document.getElementById("mr-client-select")?.value === group.clientName) {
+        paintClientMonthlyReportDOM(
+          computeClientMonthlyReportData(group.clientName, group.devices, monthVal, realHistoryById),
+          false
+        );
+      }
+    }
+    return;
+  }
+
+  const devId = document.getElementById("mr-device-select")?.value || state.selectedDeviceId;
   const dev = state.devicesMap[devId] || state.devices[0];
   if (!dev) return;
 
@@ -2110,7 +2468,7 @@ async function renderMonthlyReportContent() {
   // Busca em seguida o histórico real de 30 dias do Lovable e atualiza gráficos/tabelas
   if (state.activeSource === "lovable") {
     const realHistory = await fetchMonthlyRealHistoryFromLovable(dev, monthVal);
-    if (document.getElementById("mr-device-select")?.value === dev.device_id) {
+    if (state.monthlyReportMode === "device" && document.getElementById("mr-device-select")?.value === dev.device_id) {
       paintMonthlyReportDOM(computeMonthlyReportData(dev, monthVal, realHistory), false);
     }
   }
@@ -2248,6 +2606,11 @@ function paintMonthlyReportDOM(mr, isLoadingHistory = false) {
 }
 
 function exportMonthlyReportToPDF() {
+  if (state.monthlyReportMode === "client" && window.__currentClientMonthlyReport) {
+    exportClientMonthlyReportToPDF(window.__currentClientMonthlyReport);
+    return;
+  }
+
   const mr = window.__currentMonthlyReport;
   if (!mr) return;
 
@@ -2449,6 +2812,220 @@ function exportMonthlyReportToPDF() {
   printWin.document.close();
 }
 
+function exportClientMonthlyReportToPDF(cr) {
+  if (!cr) return;
+
+  const customExec = document.getElementById("mr-exec-summary")?.value || cr.resumoExecutivo;
+  const customConc = document.getElementById("mr-tech-conclusion")?.value || cr.parecerTecnico;
+  const logoSrc = document.querySelector("header img")?.src || "";
+
+  const r = 15.91549430918954;
+  const seg1 = cr.normalPct;
+  const seg2 = cr.obsPct;
+  const seg3 = cr.offlinePct;
+
+  const printWin = window.open("", "_blank");
+  if (!printWin) {
+    showToast("Permita pop-ups para gerar o PDF consolidado do cliente.");
+    return;
+  }
+
+  printWin.document.write(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório Consolidado - ${escapeHtml(cr.clientName)} - ${escapeHtml(cr.mesLabel)}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #111827; background: #ffffff; margin: 0; padding: 0; font-size: 12px; line-height: 1.45; }
+    .header { background: #08090a; color: #ffffff; padding: 18px 22px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 4px solid #2ce610; margin-bottom: 16px; }
+    .header img { height: 42px; }
+    .header-title { text-align: right; }
+    .header-title h1 { margin: 0; font-size: 17px; color: #2ce610; text-transform: uppercase; letter-spacing: 0.5px; }
+    .header-title p { margin: 3px 0 0; font-size: 11px; color: #d1d5db; }
+    .meta-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .meta-card { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 10px 12px; }
+    .meta-card .lbl { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .meta-card .val { font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+    .section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; page-break-inside: avoid; }
+    .section h2 { margin: 0 0 8px 0; font-size: 12px; text-transform: uppercase; color: #15803d; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; letter-spacing: 0.4px; }
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .pie-wrap { display: flex; align-items: center; gap: 16px; }
+    .legend-item { display: flex; justify-content: space-between; font-size: 11px; padding: 5px 8px; background: #f8fafc; border-radius: 6px; margin-bottom: 5px; border: 1px solid #e2e8f0; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+    th { background: #0f172a; color: #ffffff; text-align: left; padding: 7px 9px; font-size: 10px; text-transform: uppercase; }
+    td { padding: 7px 9px; border-bottom: 1px solid #e2e8f0; color: #1e293b; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .badge-ok { background: #dcfce7; color: #15803d; font-weight: 700; padding: 2px 7px; border-radius: 99px; font-size: 10px; }
+    .bar-bg { width: 100%; height: 9px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 3px; }
+    .bar-fill { height: 100%; background: #16a34a; border-radius: 99px; }
+    .equip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .equip-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; page-break-inside: avoid; background: #f8fafc; }
+    .equip-card h3 { margin: 0 0 4px 0; font-size: 12px; color: #0f172a; }
+    .footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img src="${logoSrc}" alt="WBM Technology" />
+    <div class="header-title">
+      <h1>Relatório Mensal Consolidado por Cliente</h1>
+      <p>${escapeHtml(cr.clientName)} • Referência: <strong>${escapeHtml(cr.mesLabel)}</strong> • Emitido em ${new Date().toLocaleDateString("pt-BR")}</p>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="meta-card">
+      <div class="lbl">Cliente / Planta</div>
+      <div class="val">${escapeHtml(cr.clientName)}</div>
+    </div>
+    <div class="meta-card">
+      <div class="lbl">Equipamentos</div>
+      <div class="val">${cr.totalDevices} ativo(s) monitorado(s)</div>
+    </div>
+    <div class="meta-card">
+      <div class="lbl">Disponibilidade Global</div>
+      <div class="val" style="color:#15803d">${fmtNum(cr.dispGlobal, 1)}% (${cr.totalReadings.toLocaleString("pt-BR")} leituras)</div>
+    </div>
+    <div class="meta-card">
+      <div class="lbl">Responsável Técnico</div>
+      <div class="val">${escapeHtml(state.responsavelPadrao)}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>1. Resumo Executivo Consolidado da Planta</h2>
+    <p style="margin:0; text-align:justify;">${escapeHtml(customExec)}</p>
+  </div>
+
+  <div class="charts-row">
+    <div class="section" style="margin-bottom:0;">
+      <h2>2. Gráfico de Pizza • Disponibilidade Consolidada</h2>
+      <div class="pie-wrap">
+        <svg viewBox="0 0 42 42" style="width:120px; height:120px; flex-shrink:0;">
+          <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#e2e8f0" stroke-width="6"></circle>
+          <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#16a34a" stroke-width="6"
+            stroke-dasharray="${seg1} ${100 - seg1}" stroke-dashoffset="25"></circle>
+          <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#f59e0b" stroke-width="6"
+            stroke-dasharray="${seg2} ${100 - seg2}" stroke-dashoffset="${25 - seg1}"></circle>
+          <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#ef4444" stroke-width="6"
+            stroke-dasharray="${seg3} ${100 - seg3}" stroke-dashoffset="${25 - seg1 - seg2}"></circle>
+          <text x="21" y="22.5" text-anchor="middle" font-size="6.5" font-weight="bold" fill="#0f172a">${fmtNum(seg1, 1)}%</text>
+        </svg>
+        <div style="flex:1;">
+          <div class="legend-item">
+            <span>🟢 Operando Normalmente</span>
+            <strong>${fmtNum(seg1, 1)}%</strong>
+          </div>
+          <div class="legend-item">
+            <span>🟡 Com Observações</span>
+            <strong>${fmtNum(seg2, 1)}%</strong>
+          </div>
+          <div class="legend-item">
+            <span>🔴 Indisponível / Técnico</span>
+            <strong>${fmtNum(seg3, 1)}%</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" style="margin-bottom:0;">
+      <h2>3. Comparativo por Equipamento</h2>
+      ${cr.items.map(it => {
+        const disp = +(it.normalPct + it.obsPct).toFixed(1);
+        return `
+          <div style="margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; font-size:11px;">
+              <span><strong>${escapeHtml(it.dev.name)}</strong></span>
+              <span><strong>${fmtNum(disp, 1)}%</strong> (${it.totalReadings} leit.)</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(8, Math.round(disp)))}%"></div></div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>4. Tabela Consolidada da Planta (${escapeHtml(cr.mesLabel)})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Equipamento</th>
+          <th>Variável Principal</th>
+          <th>Média (Mín / Máx)</th>
+          <th>Leituras</th>
+          <th>Bateria</th>
+          <th>Disponibilidade</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${cr.items.map(it => {
+          const dec = it.unit === "°C" ? 1 : 2;
+          const disp = +(it.normalPct + it.obsPct).toFixed(1);
+          return `
+            <tr>
+              <td><strong>${escapeHtml(it.dev.name)}</strong></td>
+              <td>${escapeHtml(it.varName)}</td>
+              <td><strong>${fmtNum(it.baseVal, dec)} ${escapeHtml(it.unit)}</strong> (${fmtNum(it.minVal, dec)} – ${fmtNum(it.maxVal, dec)})</td>
+              <td>${it.totalReadings.toLocaleString("pt-BR")}</td>
+              <td>${fmtNum(it.batteryV, 2)} V</td>
+              <td><span class="badge-ok">${fmtNum(disp, 1)}%</span></td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section" style="padding-bottom:6px;">
+    <h2>5. Detalhamento Individual por Equipamento</h2>
+    <div class="equip-grid" style="margin-top:8px; margin-bottom:0;">
+      ${cr.items.map(it => {
+        const dec = it.unit === "°C" ? 1 : 2;
+        return `
+          <div class="equip-card">
+            <h3>${escapeHtml(it.dev.name)} <span class="badge-ok" style="float:right;">${fmtNum(it.normalPct, 1)}% Normal</span></h3>
+            <p style="margin:2px 0 6px; font-size:10px; color:#475569;">${escapeHtml(it.equipTipo)} • Média: <strong>${fmtNum(it.baseVal, dec)} ${escapeHtml(it.unit)}</strong></p>
+            <table>
+              <thead>
+                <tr><th>Semana</th><th>Média</th><th>Disp.</th></tr>
+              </thead>
+              <tbody>
+                ${it.weeks.map(w => `
+                  <tr>
+                    <td>${escapeHtml(w.semana.replace(/ \(.*\)/, ""))}</td>
+                    <td><strong>${escapeHtml(w.med)} ${escapeHtml(it.unit)}</strong></td>
+                    <td>${escapeHtml(w.disp)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>6. Conclusão e Parecer Técnico WBM Technology</h2>
+    <p style="margin:0; text-align:justify;">${escapeHtml(customConc)}</p>
+  </div>
+
+  <div class="footer">
+    <span><strong>WBM Technology</strong> • Monitoramento e Automação IoT Industrial</span>
+    <span>Responsável Técnico: <strong>${escapeHtml(state.responsavelPadrao)}</strong></span>
+  </div>
+
+  <script>
+    window.onload = () => { setTimeout(() => window.print(), 350); };
+  <\/script>
+</body>
+</html>`);
+  printWin.document.close();
+}
+
 // ============================================================================
 // Interface DOM e Monitor Ao Vivo Estilo Postman
 // ============================================================================
@@ -2488,16 +3065,66 @@ function setFilterMode(mode) {
   renderDeviceList();
 }
 
+function toggleStatusFilter(kind) {
+  state.statusFilter = state.statusFilter === kind ? null : kind;
+  renderDeviceList();
+}
+
+function updateStatusPillsCounters(baseDevices = null) {
+  const baseList = baseDevices || state.devices.filter(d => {
+    if (state.filterMode === "priority" && !d.isPriority) return false;
+    if (state.filterMode === "pending" && (!d.isPriority || state.sentToday[d.device_id])) return false;
+    return true;
+  });
+
+  let nNormal = 0;
+  let nObs = 0;
+  let nOffline = 0;
+  for (const d of baseList) {
+    const rep = state.generatedReports[d.device_id] || buildReportForDevice(d);
+    if (rep.statusOperacional === "Operando normalmente") nNormal++;
+    else if (rep.statusOperacional === "Operando com observacoes") nObs++;
+    else nOffline++;
+  }
+
+  const cNorm = document.getElementById("count-status-normal");
+  const cObs = document.getElementById("count-status-obs");
+  const cOff = document.getElementById("count-status-offline");
+  if (cNorm) cNorm.textContent = `(${nNormal})`;
+  if (cObs) cObs.textContent = `(${nObs})`;
+  if (cOff) cOff.textContent = `(${nOffline})`;
+
+  const pillStyles = {
+    normal: "py-1.5 px-2 rounded-xl text-[11px] font-semibold text-[#2ce610] flex items-center justify-center gap-1 transition border " + (state.statusFilter === "normal" ? "bg-[#2ce610]/15 border-[#2ce610] ring-1 ring-[#2ce610]" : "bg-wbm-black border-wbm-border hover:border-[#2ce610]/50"),
+    obs: "py-1.5 px-2 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center justify-center gap-1 transition border " + (state.statusFilter === "obs" ? "bg-amber-500/20 border-amber-400 ring-1 ring-amber-400" : "bg-wbm-black border-wbm-border hover:border-amber-400/50"),
+    offline: "py-1.5 px-2 rounded-xl text-[11px] font-semibold text-rose-400 flex items-center justify-center gap-1 transition border " + (state.statusFilter === "offline" ? "bg-rose-500/20 border-rose-400 ring-1 ring-rose-400" : "bg-wbm-black border-wbm-border hover:border-rose-400/50")
+  };
+  for (const [k, cls] of Object.entries(pillStyles)) {
+    const el = document.getElementById(`status-pill-${k}`);
+    if (el) el.className = cls;
+  }
+}
+
 function renderDeviceList() {
   const container = document.getElementById("device-list");
   if (!container) return;
 
   const search = (document.getElementById("device-search")?.value || "").toLowerCase().trim();
-  const filtered = state.devices.filter(d => {
+  const baseByTab = state.devices.filter(d => {
     if (state.filterMode === "priority" && !d.isPriority) return false;
     if (state.filterMode === "pending" && (!d.isPriority || state.sentToday[d.device_id])) return false;
+    return true;
+  });
+
+  updateStatusPillsCounters(baseByTab);
+
+  const filtered = baseByTab.filter(d => {
+    const rep = state.generatedReports[d.device_id] || buildReportForDevice(d);
+    if (state.statusFilter === "normal" && rep.statusOperacional !== "Operando normalmente") return false;
+    if (state.statusFilter === "obs" && rep.statusOperacional !== "Operando com observacoes") return false;
+    if (state.statusFilter === "offline" && (rep.statusOperacional === "Operando normalmente" || rep.statusOperacional === "Operando com observacoes")) return false;
     if (search) {
-      const hay = `${d.name} ${d.location} ${d.device_id} ${d.formMapping?.cliente} ${d.formMapping?.identificacao}`.toLowerCase();
+      const hay = `${d.name} ${d.location} ${d.device_id} ${d.formMapping?.cliente} ${d.formMapping?.clienteOutro || ""} ${d.formMapping?.identificacao}`.toLowerCase();
       if (!hay.includes(search)) return false;
     }
     return true;
@@ -2906,12 +3533,63 @@ function closeBatchModal() {
   document.getElementById("batch-modal")?.classList.add("hidden");
 }
 
+function renderSettingsPriorityChecklist() {
+  const listEl = document.getElementById("cfg-priority-list");
+  const countEl = document.getElementById("cfg-priority-count");
+  if (!listEl) return;
+
+  const updateCount = () => {
+    if (!countEl) return;
+    const checked = listEl.querySelectorAll("input[name='cfg-priority-dev']:checked").length;
+    countEl.textContent = `${checked} selecionado(s)`;
+  };
+
+  listEl.innerHTML = state.devices.map(d => {
+    const rep = state.generatedReports[d.device_id] || buildReportForDevice(d);
+    const clienteLabel = d.formMapping?.cliente === "Outro" ? d.formMapping?.clienteOutro : d.formMapping?.cliente;
+    const dotClass = rep.statusOperacional === "Operando normalmente"
+      ? "bg-[#2ce610]"
+      : rep.statusOperacional === "Operando com observacoes"
+      ? "bg-amber-400"
+      : "bg-rose-500";
+    return `
+      <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#08090a] border border-[#232a2f] hover:border-zinc-600 cursor-pointer transition select-none">
+        <input type="checkbox" name="cfg-priority-dev" value="${escapeHtml(d.device_id)}" ${d.isPriority ? "checked" : ""} class="mt-0.5 accent-[#2ce610] w-3.5 h-3.5 rounded shrink-0 cursor-pointer" />
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full ${dotClass} shrink-0"></span>
+            <span class="text-xs font-bold text-white truncate">${escapeHtml(d.name)}</span>
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate mt-0.5">${escapeHtml(clienteLabel || d.location || "WBM")} • ${escapeHtml(d.device_id)}</div>
+        </div>
+      </label>
+    `;
+  }).join("");
+
+  listEl.querySelectorAll("input[name='cfg-priority-dev']").forEach(cb => {
+    cb.addEventListener("change", updateCount);
+  });
+  updateCount();
+}
+
+function resetPriorityOverrides() {
+  state.priorityOverrides = {};
+  try {
+    localStorage.removeItem("wbm_priority_overrides_v1");
+  } catch (_) {}
+  applyPriorityOverrides();
+  rebuildDevicesArray();
+  renderSettingsPriorityChecklist();
+  showToast("Lista de equipamentos prioritários restaurada para o padrão!");
+}
+
 function openSettingsModal() {
   document.getElementById("cfg-lovable-email").value = state.lovableEmail;
   document.getElementById("cfg-lovable-password").value = state.lovablePassword;
   document.getElementById("cfg-email").value = state.mqttUser;
   document.getElementById("cfg-password").value = state.mqttPass;
   document.getElementById("cfg-responsavel").value = state.responsavelPadrao;
+  renderSettingsPriorityChecklist();
   document.getElementById("settings-modal")?.classList.remove("hidden");
 }
 
@@ -2926,6 +3604,19 @@ async function saveCredentialsSettings() {
   state.mqttPass = document.getElementById("cfg-password").value || MQTT_PASS;
   state.responsavelPadrao = document.getElementById("cfg-responsavel").value;
 
+  const newOverrides = {};
+  document.querySelectorAll("input[name='cfg-priority-dev']").forEach(cb => {
+    const dev = state.devicesMap[cb.value];
+    const defVal = dev ? Boolean(dev.defaultIsPriority) : false;
+    if (Boolean(cb.checked) !== defVal) {
+      newOverrides[cb.value] = Boolean(cb.checked);
+    }
+  });
+  state.priorityOverrides = newOverrides;
+  try {
+    localStorage.setItem("wbm_priority_overrides_v1", JSON.stringify(newOverrides));
+  } catch (_) {}
+
   localStorage.setItem("wbm_email", state.lovableEmail);
   localStorage.setItem("wbm_password", state.lovablePassword);
   localStorage.setItem("wbm_mqtt_user", state.mqttUser);
@@ -2933,9 +3624,11 @@ async function saveCredentialsSettings() {
   localStorage.setItem("wbm_responsavel", state.responsavelPadrao);
   state.supabaseToken = null;
 
+  applyPriorityOverrides();
+  rebuildDevicesArray();
   closeSettingsModal();
   await loadAllDashboardData();
-  showToast("Configurações salvas e dados recarregados!");
+  showToast("Configurações e prioritários salvos!");
 }
 
 function escapeHtml(str) {
@@ -2965,6 +3658,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   initDevicesFromStorage();
   initBotScheduler();
+  updateCloudBotBadgeUI();
   loadAllDashboardData();
 
   document.getElementById("f-statusOperacional")?.addEventListener("change", handleStatusOperacionalChange);
