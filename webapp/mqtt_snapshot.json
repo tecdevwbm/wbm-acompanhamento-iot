@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25T17:57:17.982Z",
+  "updated_at": "2026-12-25T18:57:18.032Z",
   "devices": {
     "ALIMENTADOR_1": {
       "device_id": "ALIMENTADOR_1",
@@ -9,7 +9,7 @@
       "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_1/status",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.032Z",
       "priorityOrder": 1,
       "isPriority": true,
       "formMapping": {
@@ -23,14 +23,14 @@
       "latest": {
         "id": "ALIMENTADOR_1",
         "ed": 1,
-        "tp": 53,
+        "tp": 44,
         "eg": 6118,
         "ep": 87.4,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "25/12/2026 14:56:29",
+        "ts": "25/12/2026 15:56:30",
         "c_ps": {
           "qpc": 132,
           "tc": 5,
@@ -38,7 +38,7 @@
           "hd": 18
         },
         "i": 0,
-        "v": 11.4706,
+        "v": 11.4952,
         "c_pt": [
           {
             "h": 8,
@@ -72,7 +72,7 @@
       "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_2/status",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.032Z",
       "priorityOrder": 2,
       "isPriority": true,
       "formMapping": {
@@ -86,14 +86,14 @@
       "latest": {
         "id": "ALIMENTADOR_2",
         "ed": 2,
-        "tp": 35,
+        "tp": 34,
         "eg": 6436,
         "ep": 91.94286,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "25/12/2026 14:56:28",
+        "ts": "25/12/2026 15:56:29",
         "c_ps": {
           "qpc": 300,
           "tc": 20,
@@ -123,7 +123,7 @@
           }
         ],
         "i": 0,
-        "v": 11.3676
+        "v": 11.3528
       },
       "history24h": []
     },
@@ -560,7 +560,7 @@
       "broker": "WBM_TLS",
       "topic": "devices/aqualabo/test/cc7b5cfb3340/status",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.031Z",
       "priorityOrder": 30,
       "isPriority": false,
       "formMapping": {
@@ -2810,7 +2810,7 @@
       "broker": "ORACLE",
       "topic": "wbm/bancada/torque-meter/cc7b5cf0766c/status",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.032Z",
       "latest": {}
     },
     "wbm/bancada/torque-meter/cc7b5cf0766c/telemetry": {
@@ -2899,7 +2899,7 @@
       "broker": "WBM_TLS",
       "topic": "wbm/freezer/monitor/cc7b5cf82390/status",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.031Z",
       "latest": {}
     },
     "wbm/freezer/monitor/cc7b5cf82390/cmd": {
@@ -2908,7 +2908,7 @@
       "broker": "WBM_TLS",
       "topic": "wbm/freezer/monitor/cc7b5cf82390/cmd",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.031Z",
       "latest": {}
     },
     " wbm/freezer/monitor/cc7b5cf82390/cmd": {
@@ -2917,7 +2917,7 @@
       "broker": "WBM_TLS",
       "topic": " wbm/freezer/monitor/cc7b5cf82390/cmd",
       "status": "online",
-      "last_seen": "2026-12-25T17:57:17.981Z",
+      "last_seen": "2026-12-25T18:57:18.032Z",
       "latest": {}
     },
     "wbm/freezer/monitor/cc7b5cf82390/telemetry": {
@@ -2932,20 +2932,20 @@
   },
   "recent_log": [
     {
-      "ts": "2026-12-25T17:57:17.981Z",
+      "ts": "2026-12-25T18:57:18.032Z",
       "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_2/status",
       "payload": {
         "id": "ALIMENTADOR_2",
         "ed": 2,
-        "tp": 35,
+        "tp": 34,
         "eg": 6436,
         "ep": 91.94286,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "25/12/2026 14:56:28",
+        "ts": "25/12/2026 15:56:29",
         "c_ps": {
           "qpc": 300,
           "tc": 20,
@@ -2975,25 +2975,25 @@
           }
         ],
         "i": 0,
-        "v": 11.3676
+        "v": 11.3528
       },
       "retain": false
     },
     {
-      "ts": "2026-12-25T17:57:17.981Z",
+      "ts": "2026-12-25T18:57:18.032Z",
       "broker": "WBM_TLS",
       "topic": "devices/ALIMENTADOR_1/status",
       "payload": {
         "id": "ALIMENTADOR_1",
         "ed": 1,
-        "tp": 53,
+        "tp": 44,
         "eg": 6118,
         "ep": 87.4,
         "al": false,
         "am": false,
         "er": 0,
         "pf": 1,
-        "ts": "25/12/2026 14:56:29",
+        "ts": "25/12/2026 15:56:30",
         "c_ps": {
           "qpc": 132,
           "tc": 5,
@@ -3023,12 +3023,12 @@
           }
         ],
         "i": 0,
-        "v": 11.4706
+        "v": 11.4952
       },
       "retain": false
     },
     {
-      "ts": "2026-12-25T17:57:17.981Z",
+      "ts": "2026-12-25T18:57:18.032Z",
       "broker": "WBM_TLS",
       "topic": " wbm/freezer/monitor/cc7b5cf82390/cmd",
       "payload": {
@@ -3040,7 +3040,7 @@
       "retain": true
     },
     {
-      "ts": "2026-12-25T17:57:17.981Z",
+      "ts": "2026-12-25T18:57:18.031Z",
       "broker": "WBM_TLS",
       "topic": "wbm/freezer/monitor/cc7b5cf82390/cmd",
       "payload": {
